@@ -1,0 +1,27 @@
+// src/tabs/utils/TabsLoadingContext.tsx
+import React, { createContext, useContext, useState, ReactNode } from 'react';
+
+type TabsLoadingContextType = {
+  isTabsContentReady: boolean;
+  setTabsContentReady: (ready: boolean) => void;
+};
+
+const TabsLoadingContext = createContext<TabsLoadingContextType | undefined>(undefined);
+
+export function TabsLoadingProvider({ children }: { children: ReactNode }) {
+  const [isTabsContentReady, setTabsContentReady] = useState(false);
+
+  return (
+    <TabsLoadingContext.Provider value={{ isTabsContentReady, setTabsContentReady }}>
+      {children}
+    </TabsLoadingContext.Provider>
+  );
+}
+
+export function useTabsLoading() {
+  const context = useContext(TabsLoadingContext);
+  if (!context) {
+    throw new Error('useTabsLoading must be used within a TabsLoadingProvider');
+  }
+  return context;
+}
