@@ -1,8 +1,7 @@
 // _layout.tsx
-import SplashScreenComponent from "@/components/splash-screen"; // Re-import your custom splash screen here
+import SplashScreenComponent from "@/components/splash-screen";
 import { AuthProvider } from "@/context/auth-context";
 import { ThemeProvider } from "@/context/theme-context";
-import { AlertProvider } from "@/hooks/use-custom-alert";
 import { useFrameworkReady } from "@/hooks/useFrameworkReady";
 import {
   Inter_400Regular,
@@ -13,12 +12,25 @@ import {
 import { Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
-import { useEffect, useState } from "react";
-import {
-  TabsLoadingProvider
-} from "../context/TabsLoadingContext";
+import { useEffect, useRef, useState } from "react";
+import { TabsLoadingProvider } from "../context/TabsLoadingContext";
+
+// 🟦 ADD NOTIFICATIONS
+import * as Notifications from "expo-notifications";
+import { registerPushToken } from "../utils/RegisterPushToken";
 
 SplashScreen.preventAutoHideAsync();
+
+// 🟦 Notification Handler (global)
+Notifications.setNotificationHandler({
+  handleNotification: async () => ({
+    shouldShowBanner: true,
+    shouldShowAlert: true,
+    shouldPlaySound: true,
+    shouldSetBadge: false,
+    shouldShowList: true,
+  }),
+});
 
 export default function RootLayout() {
   useFrameworkReady();
@@ -31,22 +43,43 @@ export default function RootLayout() {
     "Inter-Bold": Inter_700Bold,
   });
 
+  // 🟦 Notification listeners
+  const notifReceived = useRef<Notifications.Subscription | null>(null);
+  const notifTapped = useRef<Notifications.Subscription | null>(null);
+
   useEffect(() => {
     const handleInitialSplash = async () => {
       if (fontsLoaded) {
         await SplashScreen.hideAsync();
         setTimeout(() => {
           setShowCustomSplash(false);
-        }, 3000); // 3 seconds
+        }, 3000);
       }
     };
-
     handleInitialSplash();
   }, [fontsLoaded]);
 
-  if (!fontsLoaded) {
-    return null;
-  }
+  // 🟦 Register notifications
+  useEffect(() => {
+    registerPushToken();
+
+    notifReceived.current = Notifications.addNotificationReceivedListener((n) => {
+      console.log("📩 Notification Received:", n);
+    });
+
+    notifTapped.current = Notifications.addNotificationResponseReceivedListener(
+      (response) => {
+        console.log("👆 Notification Tapped:", response);
+      }
+    );
+
+    return () => {
+      if (notifReceived.current) notifReceived.current.remove();
+      if (notifTapped.current) notifTapped.current.remove();
+    };
+  }, []);
+
+  if (!fontsLoaded) return null;
 
   if (showCustomSplash) {
     return <SplashScreenComponent />;
@@ -56,14 +89,12 @@ export default function RootLayout() {
     <ThemeProvider>
       <TabsLoadingProvider>
         <AuthProvider>
-          {/* <AlertProvider> */}
-            <Stack screenOptions={{ headerShown: false }}>
-              <Stack.Screen name="(auth)/index" />
-              <Stack.Screen name="(tabs)" />
-              <Stack.Screen name="+not-found" />
-            </Stack>
-            <StatusBar style="auto" />
-          {/* </AlertProvider> */}
+          <Stack screenOptions={{ headerShown: false }}>
+            <Stack.Screen name="(auth)/index" />
+            <Stack.Screen name="(tabs)" />
+            <Stack.Screen name="+not-found" />
+          </Stack>
+          <StatusBar style="auto" />
         </AuthProvider>
       </TabsLoadingProvider>
     </ThemeProvider>

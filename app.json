@@ -16,10 +16,20 @@
       "adaptiveIcon": {
         "foregroundImage": "./assets/images/adaptive-icon.png",
         "backgroundColor": "#ffffff"
-        
       },
       "edgeToEdgeEnabled": true,
-      "package": "com.indranilvyoma.VIGAttendance"
+      "useNextNotificationsApi": true,
+      "permissions": [
+        "NOTIFICATIONS"
+      ],
+      "package": "com.indranilvyoma.VIGAttendance",
+      "googleServicesFile": "./google-services.json"
+    },
+    "notification": {
+      "icon": "./assets/images/favicon.png",
+      "color": "#ffffff",
+      "androidMode": "default",
+      "androidCollapsedTitle": "New Notification"
     },
     "web": {
       "bundler": "metro",
@@ -54,7 +64,7 @@
     "extra": {
       "router": {},
       "eas": {
-        "projectId": "7d67e467-5e47-4c81-9fb2-daa8e2231f8d"
+        "projectId": "870e2b5b-989d-4cec-ae3a-6fa3ae785147"
       }
     }
   }

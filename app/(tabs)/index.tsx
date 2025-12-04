@@ -12,6 +12,7 @@ import {
   setAttendance,
 } from "@/api";
 import { NotificationModal } from "@/components/Notification";
+import { HolidayModal } from "@/components/HolidayList";
 import BirthdayAlert from "@/components/alert/BirthdayAlert";
 import { useTabsLoading } from "@/context/TabsLoadingContext";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -23,10 +24,10 @@ import {
   Calendar,
   Clock,
   Coffee,
+  Download,
   LogIn,
   LogOut,
-  Trash2,
-  User,
+  Trash2
 } from "lucide-react-native";
 import React, { useEffect, useRef, useState } from "react";
 import {
@@ -262,6 +263,7 @@ export default function Home() {
   const [showBirthday, setShowBirthday] = useState(false);
   const { isTabsContentReady } = useTabsLoading();
   const [showNotification, setShowNotification] = useState(false);
+  const [showHolidayModal, setShowHolidayModal] = useState(false);
 
   const [remarks, setRemarks] = useState("");
   const [showRemarksInput, setShowRemarksInput] = useState(false);
@@ -282,6 +284,10 @@ export default function Home() {
 
   const closeNotification = () => {
     setShowNotification(false);
+  };
+
+  const closeHolidayModal = () => {
+    setShowHolidayModal(false);
   };
 
   console.log("attendece", attendanceData)
@@ -1821,6 +1827,10 @@ export default function Home() {
         visible={showNotification}
         onClose={closeNotification}
       />
+      <HolidayModal
+        visible={showHolidayModal}
+        onClose={closeHolidayModal}
+      />
       <View style={[styles.container, { backgroundColor: colors.background }]}>
         <StatusBar barStyle="light-content" backgroundColor="#667eea" />
 
@@ -1833,17 +1843,18 @@ export default function Home() {
             <View style={styles.headerContent}>
               <View style={styles.headerTop}>
                 <View style={styles.userInfo}>
-                  <View style={styles.avatarContainer}>
+                  {/* <View style={styles.avatarContainer}>
                     <User size={24} color="#ffffff" />
-                  </View>
+                  </View> */}
                   <View style={styles.userDetails}>
                     <Text style={styles.greeting}>
-                      Hello, {user?.user_full_name?.split(" ")[0] || "Employee"}
+                      Hi, {user?.user_full_name?.split(" ")[0] || "Employee"}
                       !
                     </Text>
                     <Text style={styles.date}>{getCurrentDate()}</Text>
                   </View>
                 </View>
+
                 <View style={styles.statusIndicator}>
                   <TouchableOpacity
                     style={{
@@ -1876,6 +1887,29 @@ export default function Home() {
                           zIndex: 10,
                         }}
                       />
+                    </View>
+                  </TouchableOpacity>
+                </View>
+
+
+                <View style={styles.statusIndicator}>
+                  <TouchableOpacity
+                    style={{
+                      marginLeft: 12,
+                      padding: 8,
+                      borderRadius: 20,
+                      backgroundColor: colors.card,
+                      justifyContent: "center",
+                      alignItems: "center",
+                    }}
+                    activeOpacity={0.7}
+                    onPress={() => {
+                      setShowHolidayModal(true);
+                    }}
+                    accessibilityLabel="HolidayList"
+                  >
+                    <View>
+                      <Download size={20} color={colors.text} />
                     </View>
                   </TouchableOpacity>
                 </View>

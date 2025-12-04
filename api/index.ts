@@ -451,3 +451,34 @@ export async function getCheckInTime(employee_id: string, user_id: string) {
     throw error;
   }
 }
+
+export async function downloadholidaylist() {
+  const url = `${apiUrlAdmin}/getOrgHolidayList`; // Assuming this is the endpoint for holiday list
+
+  try {
+    const tokenData = await generateToken();
+
+    const response = await fetch(url, {
+      method: "POST", // Assuming it's a POST request like other admin calls
+      headers: {
+        Authorization: `Bearer ${tokenData}`,
+        "Content-Type": "application/json",
+        accept: "*/*",
+      },
+      body: JSON.stringify({
+        org_id: 0, // Assuming a default org_id, similar to getOrgLeaveType
+      }),
+    });
+
+    if (response.status === 401) {
+      return { status: 4, message: "Unauthorized" };
+    }
+
+    const data = await response.json();
+    return data;
+  } catch (error) {
+    console.error("Error downloading holiday list:", error);
+    throw error;
+  }
+}
+
