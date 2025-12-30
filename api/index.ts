@@ -482,3 +482,42 @@ export async function downloadholidaylist() {
   }
 }
 
+export async function downloadHolidayList(listyear: number) {
+
+console.log("downloadHolidayList listyear:", listyear);
+
+
+  const url = `${apiUrlAdmin}/getOfficialHolidayList`;
+
+  try {
+    const tokenData = await generateToken();
+
+    const response = await fetch(url, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${tokenData}`,
+        "Content-Type": "application/json",
+        accept: "*/*",
+      },
+      body: JSON.stringify({
+        org_id: 1,
+        holiday_year: listyear,
+      }),
+    });
+
+    if (response.status === 401) {
+      return { status: 4, message: "Unauthorized" };
+    }
+
+    console.log("downloadHolidayList response:", response);
+
+    const data = await response.json();
+    console.log("downloadHolidayList data:", data);
+    return data;
+  } catch (error) {
+    console.error("Error downloading holiday list:", error);
+    throw error;
+  }
+}
+
+

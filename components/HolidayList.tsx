@@ -1,8 +1,9 @@
-import * as Sharing from 'expo-sharing';
-import * as Print from 'expo-print'; // Import expo-print
+import * as FileSystem from 'expo-file-system/legacy';
 import { LinearGradient } from "expo-linear-gradient";
+import * as Print from 'expo-print'; // Import expo-print
+import * as Sharing from 'expo-sharing';
 import { Calendar, CheckCircle, Download, X } from "lucide-react-native";
-import React from "react";
+import React, { useEffect } from "react";
 import {
     Alert,
     Modal,
@@ -10,24 +11,17 @@ import {
     StyleSheet,
     Text,
     TouchableOpacity,
-    View,
-    Platform
+    View
 } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import { downloadHolidayList } from "../api";
+import { LOGO_BASE64 } from "../constants/logoBase64";
 
-// 1. Define the Mock Data
-const HOLIDAYS = [
-    { date: "2025-01-01", name: "New Year's Day" },
-    { date: "2025-01-14", name: "Makar Sankranti" },
-    { date: "2025-01-26", name: "Republic Day" },
-    { date: "2025-03-14", name: "Holi" },
-    { date: "2025-03-31", name: "Eid-ul-Fitr" },
-    { date: "2025-04-14", name: "Dr. Ambedkar Jayanti" },
-    { date: "2025-08-15", name: "Independence Day" },
-    { date: "2025-10-02", name: "Gandhi Jayanti" },
-    { date: "2025-10-20", name: "Diwali" },
-    { date: "2025-12-25", name: "Christmas" },
-];
+interface Holiday {
+    holiday_date: string;
+    day_name: string;
+    holiday_name: string;
+}
 
 interface HolidayModalProps {
     visible: boolean;
@@ -36,24 +30,28 @@ interface HolidayModalProps {
 
 export const HolidayModal: React.FC<HolidayModalProps> = ({ visible, onClose }) => {
     const [isDownloading, setIsDownloading] = React.useState(false);
+    const [holidayList, setHolidayList] = React.useState<Holiday[]>([]);
+    const [holidayYear, setHolidayYear] = React.useState("");
     const insets = useSafeAreaInsets();
 
     // 2. HTML Generator Function for Official Look
     const generateHtmlContent = () => {
-        const logoPlaceholder = "https://via.placeholder.com/150x50/667eea/ffffff?text=COMPANY+LOGO";
-        
-        const tableRows = HOLIDAYS.map((holiday, index) => {
-            const dateObj = new Date(holiday.date);
+        const logoSrc = `data:image/jpeg;base64,${LOGO_BASE64}`;
+
+        const tableRows = holidayList?.map((holiday, index) => {
+            // const dateObj = new Date(holiday.date);
             // Format date nicely (e.g., "14 January 2025")
-            const formattedDate = dateObj.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+            const formattedDate = holiday?.holiday_date;
             // Get day name (e.g., "Tuesday")
-            const dayName = dateObj.toLocaleDateString('en-GB', { weekday: 'long' });
-            
+            const dayName = holiday?.day_name;
+
+            const occasion = holiday?.holiday_name;
+
             return `
                 <tr class="${index % 2 === 0 ? 'even' : 'odd'}">
                     <td>${formattedDate}</td>
                     <td>${dayName}</td>
-                    <td class="occasion">${holiday.name}</td>
+                    <td class="occasion">${occasion}</td>
                 </tr>
             `;
         }).join('');
@@ -68,22 +66,29 @@ export const HolidayModal: React.FC<HolidayModalProps> = ({ visible, onClose }) 
                 body {
                     font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
                     color: #333;
-                    padding: 40px;
+                    padding: 20px;
                     background-color: #fff;
                 }
                 .header {
                     text-align: center;
-                    margin-bottom: 40px;
+                    margin-bottom: 15px;
                     border-bottom: 2px solid #667eea;
-                    padding-bottom: 20px;
+                    padding-bottom: 10px;
                 }
                 .logo {
                     height: 50px;
-                    margin-bottom: 15px;
+                    margin-bottom: -5px;
                 }
                 h1 {
                     color: #2d3748;
                     font-size: 24px;
+                    margin: 0;
+                    text-transform: uppercase;
+                    letter-spacing: 1px;
+                }
+                h3 {
+                    color: #6f762dff;
+                    font-size: 18px;
                     margin: 0;
                     text-transform: uppercase;
                     letter-spacing: 1px;
@@ -96,22 +101,22 @@ export const HolidayModal: React.FC<HolidayModalProps> = ({ visible, onClose }) 
                 table {
                     width: 100%;
                     border-collapse: collapse;
-                    margin-top: 20px;
+                    margin-top: 10px;
                     box-shadow: 0 1px 3px rgba(0,0,0,0.1);
                 }
                 th {
                     background-color: #667eea;
                     color: white;
                     text-align: left;
-                    padding: 15px;
-                    font-size: 14px;
+                    padding: 10px;
+                    font-size: 13px;
                     text-transform: uppercase;
                     letter-spacing: 0.5px;
                 }
                 td {
-                    padding: 15px;
+                    padding: 8px 10px;
                     border-bottom: 1px solid #e2e8f0;
-                    font-size: 14px;
+                    font-size: 12px;
                     color: #4a5568;
                 }
                 tr.even { background-color: #f8fafc; }
@@ -121,30 +126,30 @@ export const HolidayModal: React.FC<HolidayModalProps> = ({ visible, onClose }) 
                     color: #2d3748;
                 }
                 .footer {
-                    margin-top: 50px;
+                    margin-top: 20px;
                     text-align: center;
                     font-size: 10px;
                     color: #a0aec0;
                     border-top: 1px solid #e2e8f0;
-                    padding-top: 20px;
+                    padding-top: 10px;
                 }
                 .note-box {
-                    margin-top: 30px;
+                    margin-top: 15px;
                     background-color: #fffbeb;
                     border: 1px solid #fcd34d;
-                    padding: 15px;
+                    padding: 10px;
                     border-radius: 8px;
-                    font-size: 12px;
+                    font-size: 11px;
                     color: #92400e;
                 }
             </style>
         </head>
         <body>
             <div class="header">
-                <!-- Replace src with your actual company logo URL -->
-                <img src="${logoPlaceholder}" class="logo" alt="Logo" />
-                <h1>Official Holiday Calendar 2025</h1>
-                <div class="subtitle">Effective from January 1st, 2025 to December 31st, 2025</div>
+                <!-- Use the Base64 logo source -->
+                <img src="${logoSrc}" class="logo" alt="Logo" />
+                <h3>Official Holiday Calendar ${holidayYear}</h3>
+                <div class="subtitle">Effective from January 1st, ${holidayYear} to December 31st, ${holidayYear}</div>
             </div>
 
             <table>
@@ -173,32 +178,72 @@ export const HolidayModal: React.FC<HolidayModalProps> = ({ visible, onClose }) 
         `;
     };
 
+    useEffect(() => {
+        const fetchHolidayList = async () => {
+            try {
+                const listyear = new Date().getFullYear();
+                const response = await downloadHolidayList(listyear);
+
+                if (response?.status === 0) {
+                    // Extract data safely
+                    const data = response?.data;
+
+                    // console.log("downloadHolidayList data:", data[0]?.holiday_year);
+
+                    if (Array.isArray(data)) {
+                        setHolidayList(data);
+                        // If it's an array, holiday_year might be at the root or we use the local variable
+                        setHolidayYear(data[0]?.holiday_year);
+                    } else if (data && typeof data === 'object') {
+                        // If it's an object, it might contain the list and the year
+                        setHolidayList(data?.list || []);
+                        setHolidayYear(data[0]?.holiday_year);
+                    }
+                } else {
+                    Alert.alert('Error', 'Failed to load holiday list');
+                }
+            } catch (error) {
+                console.error("Fetch Error:", error);
+                Alert.alert('Error', 'An unexpected error occurred while loading holidays');
+            }
+        };
+        fetchHolidayList();
+    }, []);
+
     const handleDownloadPDF = async () => {
         try {
             setIsDownloading(true);
 
-            // 1. Generate HTML
+            // 1. Generate HTML (Using embedded LOGO_BASE64)
             const html = generateHtmlContent();
 
             // 2. Generate PDF using expo-print
             const { uri } = await Print.printToFileAsync({
                 html: html,
-                base64: false, // We usually don't need base64 for sharing, just the file URI
+                base64: false,
             });
 
             console.log("PDF generated at:", uri);
 
             // 3. Share the file
             const isAvailable = await Sharing.isAvailableAsync();
-            
+
             if (isAvailable) {
                 // Determine a nice filename for the share dialog
-                const filename = Platform.OS === 'android' ? 'Holiday_List_2025.pdf' : 'Holiday_List_2025';
-                
-                await Sharing.shareAsync(uri, {
+                const filename = `Holiday_List_${holidayYear}.pdf`;
+                const directory = (FileSystem as any).cacheDirectory || (FileSystem as any).documentDirectory;
+                const destinationUri = directory + filename;
+
+                // Copy to a new URI with the desired filename
+                await FileSystem.copyAsync({
+                    from: uri,
+                    to: destinationUri
+                });
+
+                await Sharing.shareAsync(destinationUri, {
                     mimeType: 'application/pdf',
-                    dialogTitle: 'Download Holiday List 2025',
-                    UTI: 'com.adobe.pdf' 
+                    dialogTitle: `Download Holiday List ${holidayYear}`,
+                    UTI: 'com.adobe.pdf'
                 });
             } else {
                 Alert.alert("Error", "Sharing is not available on this device");
@@ -233,6 +278,8 @@ export const HolidayModal: React.FC<HolidayModalProps> = ({ visible, onClose }) 
         "Please check for updates regularly for any last-minute changes",
     ];
 
+
+
     return (
         <Modal visible={visible} animationType="slide" transparent>
             <View style={styles.overlay}>
@@ -245,7 +292,7 @@ export const HolidayModal: React.FC<HolidayModalProps> = ({ visible, onClose }) 
                         <View style={styles.header}>
                             <View style={styles.headerLeft}>
                                 <Calendar size={24} color="#ffffff" />
-                                <Text style={styles.headerTitle}>Holiday List 2025</Text>
+                                <Text style={styles.headerTitle}>{`Holiday List ${holidayYear}`}</Text>
                             </View>
                             <TouchableOpacity
                                 onPress={onClose}
@@ -269,31 +316,12 @@ export const HolidayModal: React.FC<HolidayModalProps> = ({ visible, onClose }) 
                             </View>
                             <Text style={styles.infoTitle}>Annual Holiday Calendar</Text>
                             <Text style={styles.infoDescription}>
-                                Access the complete holiday list for the year 2025. Download the PDF to view all holidays with dates and plan your time off accordingly.
+                               {`Access the complete holiday list for the year ${holidayYear}. Download the PDF to view all holidays with dates and plan your time off accordingly.`}
                             </Text>
                         </View>
 
-                        {/* Key Points */}
-                        <View style={styles.pointsContainer}>
-                            <Text style={styles.pointsHeader}>What's Included:</Text>
-                            {infoPoints.map((point, index) => (
-                                <View key={index} style={styles.pointItem}>
-                                    <CheckCircle size={18} color="#10b981" style={styles.pointIcon} />
-                                    <Text style={styles.pointText}>{point}</Text>
-                                </View>
-                            ))}
-                        </View>
-
                         {/* Important Notes */}
-                        <View style={styles.notesContainer}>
-                            <Text style={styles.notesHeader}>Important Notes:</Text>
-                            {importantNotes.map((note, index) => (
-                                <View key={index} style={styles.noteItem}>
-                                    <View style={styles.noteBullet} />
-                                    <Text style={styles.noteText}>{note}</Text>
-                                </View>
-                            ))}
-                        </View>
+                       
 
                         <View style={{ height: 100 }} />
                     </ScrollView>
