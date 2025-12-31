@@ -10,6 +10,7 @@ import { useTheme } from "@/context/theme-context";
 import DateTimePicker, {
   DateTimePickerEvent,
 } from "@react-native-community/datetimepicker";
+import { useFocusEffect } from '@react-navigation/native'; // Import useFocusEffect
 import { StatusBar } from "expo-status-bar";
 import {
   CircleAlert as AlertCircle,
@@ -19,7 +20,7 @@ import {
   Plus,
   Circle as XCircle,
 } from "lucide-react-native";
-import React, { useEffect, useState, useMemo, useCallback } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Modal,
@@ -32,7 +33,6 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useFocusEffect } from '@react-navigation/native'; // Import useFocusEffect
 
 // --- Type Definitions ---
 type LeaveType = {
@@ -51,6 +51,7 @@ type LeaveRequest = {
   reason_of_leave: string;
   leave_status: string;
   applied_on: string; // Corrected from applied_date
+  reject_reason?: string;
 };
 
 interface AlertInfo {
@@ -179,7 +180,7 @@ export default function Leave() {
     if (!user || eligible) {
       // If not eligible, ensure loading is off so the message can be displayed.
       if (eligible) {
-          setLoading(false);
+        setLoading(false);
       }
       return;
     }
@@ -246,10 +247,10 @@ export default function Leave() {
             typeCode.toUpperCase() === "CL"
               ? "Casual Leave"
               : typeCode.toUpperCase() === "SL"
-              ? "Sick Leave"
-              : typeCode.toUpperCase() === "PL"
-              ? "Privilege Leave"
-              : typeCode.toUpperCase(),
+                ? "Sick Leave"
+                : typeCode.toUpperCase() === "PL"
+                  ? "Privilege Leave"
+                  : typeCode.toUpperCase(),
           used_days: (Number(data[totalKey]) - Number(data[key])) || 0,
           total_days: Number(data[totalKey]) || 0,
           remaining_days: Number(data[key]) || 0,
@@ -470,7 +471,10 @@ export default function Leave() {
             </Text>
             <TouchableOpacity
               style={[styles.addButton, { backgroundColor: colors.primary }]}
-              onPress={() => setShowModal(true)}
+              onPress={() => {
+                resetForm();
+                setShowModal(true);
+              }}
             >
               <Plus size={20} color="#fff" />
             </TouchableOpacity>
@@ -527,7 +531,7 @@ export default function Leave() {
           </Text>
 
           <View style={styles.filterContainer}>
-          <TouchableOpacity
+            <TouchableOpacity
               style={[
                 styles.filterButton,
                 filterStatus === "approved" && {
@@ -571,7 +575,7 @@ export default function Leave() {
                 Pending
               </Text>
             </TouchableOpacity>
-            
+
             <TouchableOpacity
               style={[
                 styles.filterButton,
@@ -594,7 +598,7 @@ export default function Leave() {
                 Rejected
               </Text>
             </TouchableOpacity>
-             <TouchableOpacity
+            <TouchableOpacity
               style={[
                 styles.filterButton,
                 filterStatus === "all" && {
@@ -756,7 +760,7 @@ export default function Leave() {
                   </View>
 
 
-                  
+
                   <View
                     style={{
                       flexDirection: "row",
@@ -833,7 +837,22 @@ export default function Leave() {
                           borderColor: colors.border,
                         },
                       ]}
-                      onPress={() => setSelectedLeaveType(type.leave_type_id)}
+                      onPress={() => {
+                        setSelectedLeaveType(type.leave_type_id);
+                        // Always reset dates when leave type changes to ensure a valid flow
+                        setFromDate("");
+                        setToDate("");
+
+                        // Show notice for Privilege Leave
+                        if (type.leave_type?.toLowerCase().includes("privilege")) {
+                          setAlertInfo({
+                            visible: true,
+                            type: "success",
+                            title: "Privilege Leave Notice",
+                            message: "Please note: Privilege Leave can only be applied for dates at least 30 days from today.",
+                          });
+                        }
+                      }}
                     >
                       <Text
                         style={[
@@ -866,13 +885,25 @@ export default function Leave() {
                       justifyContent: "space-between",
                     },
                   ]}
-                  activeOpacity={0.8}
-                  onPress={() => openDatePicker(setShowFromDatePicker)}
+                  activeOpacity={selectedLeaveType ? 0.8 : 1}
+                  onPress={() => {
+                    if (selectedLeaveType) {
+                      openDatePicker(setShowFromDatePicker);
+                    } else {
+                      setAlertInfo({
+                        visible: true,
+                        type: "error",
+                        title: "Selection Required",
+                        message: "Please choose a 'Leave Type' first.",
+                      });
+                    }
+                  }}
                 >
                   <Text
                     style={{
                       color: fromDate ? colors.text : colors.textSecondary,
                       fontSize: 16,
+                      opacity: selectedLeaveType ? 1 : 0.5,
                     }}
                   >
                     {fromDate ? formatDateDDMMYYYY(fromDate) : "DD-MM-YYYY"}
@@ -880,7 +911,7 @@ export default function Leave() {
                   <Clock
                     size={18}
                     color={colors.primary}
-                    style={{ marginLeft: 8 }}
+                    style={{ marginLeft: 8, opacity: selectedLeaveType ? 1 : 0.5 }}
                   />
                 </TouchableOpacity>
                 {showFromDatePicker && (
@@ -911,12 +942,24 @@ export default function Leave() {
                               selectedDate: Date | undefined
                             ) => {
                               if (event.type === 'set' && selectedDate) {
-                                setFromDate(
-                                  selectedDate.toISOString().split("T")[0]
-                                );
+                                const selectedDateString = selectedDate.toISOString().split("T")[0];
+                                setFromDate(selectedDateString);
+                                // If toDate is already set and is before the new fromDate, reset toDate
+                                if (toDate && toDate < selectedDateString) {
+                                  setToDate("");
+                                }
                               }
                               closeDatePicker(setShowFromDatePicker);
                             }}
+                            minimumDate={(() => {
+                              const minDate = new Date();
+                              // Check if currently selected leave type is "Privilege Leave"
+                              const isPL = count.find(t => t.leave_type_id === selectedLeaveType)?.leave_type?.toLowerCase().includes("privilege");
+                              if (isPL) {
+                                minDate.setDate(minDate.getDate() + 30);
+                              }
+                              return minDate;
+                            })()}
                             maximumDate={toDate ? new Date(toDate) : undefined}
                             themeVariant={isDark ? "dark" : "light"}
                           />
@@ -940,13 +983,25 @@ export default function Leave() {
                       justifyContent: "space-between",
                     },
                   ]}
-                  activeOpacity={0.8}
-                  onPress={() => openDatePicker(setShowToDatePicker)}
+                  activeOpacity={fromDate ? 0.8 : 1}
+                  onPress={() => {
+                    if (fromDate) {
+                      openDatePicker(setShowToDatePicker);
+                    } else {
+                      setAlertInfo({
+                        visible: true,
+                        type: "error",
+                        title: "Selection Required",
+                        message: "Please choose a 'From Date' first.",
+                      });
+                    }
+                  }}
                 >
                   <Text
                     style={{
                       color: toDate ? colors.text : colors.textSecondary,
                       fontSize: 16,
+                      opacity: fromDate ? 1 : 0.5,
                     }}
                   >
                     {toDate ? formatDateDDMMYYYY(toDate) : "DD-MM-YYYY"}
@@ -954,7 +1009,7 @@ export default function Leave() {
                   <Clock
                     size={18}
                     color={colors.primary}
-                    style={{ marginLeft: 8 }}
+                    style={{ marginLeft: 8, opacity: fromDate ? 1 : 0.5 }}
                   />
                 </TouchableOpacity>
                 {showToDatePicker && (
@@ -979,8 +1034,8 @@ export default function Leave() {
                               toDate
                                 ? new Date(toDate)
                                 : fromDate
-                                ? new Date(fromDate)
-                                : new Date()
+                                  ? new Date(fromDate)
+                                  : new Date()
                             }
                             mode="date"
                             display={
@@ -1073,7 +1128,7 @@ const styles = StyleSheet.create({
   scrollView: {
     flex: 1,
     padding: 16,
-   
+
   },
   header: {
     flexDirection: "row",

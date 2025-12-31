@@ -1,9 +1,13 @@
 
 
 const authCredentials = "Basic dGVzdDAwMDE6YWRtaW5AMTIz";
-const apiUrlAuth = "http://115.187.62.16:8005/VYOMAUMSRestAPI/api/auth";
-const apiUrlUser = "http://115.187.62.16:8005/VYOMAUMSRestAPI/api/user";
-const apiUrlAdmin = "http://115.187.62.16:8005/VYOMAUMSRestAPI/api/admin";
+// const apiUrlAuth = "http://115.187.62.16:8005/VYOMAUMSRestAPI/api/auth";
+// const apiUrlUser = "http://115.187.62.16:8005/VYOMAUMSRestAPI/api/user";
+// const apiUrlAdmin = "http://115.187.62.16:8005/VYOMAUMSRestAPI/api/admin";
+
+const apiUrlAuth = "https://vigpl.com/VYOMAUMSRestAPI/api/auth";
+const apiUrlUser = "https://vigpl.com/VYOMAUMSRestAPI/api/user";
+const apiUrlAdmin = "https://vigpl.com/VYOMAUMSRestAPI/api/admin";
 
 
 export async function generateToken() {

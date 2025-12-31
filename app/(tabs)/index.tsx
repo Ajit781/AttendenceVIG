@@ -1294,7 +1294,7 @@ export default function Home() {
           console.log("nextShiftStart:", nextShiftStart);
 
           const today_10_15 = new Date(now);
-          today_10_15.setHours(10, 15, 0, 0);
+          today_10_15.setHours(10, 16, 0, 0);
 
           const today_6_01 = new Date(now);
           today_6_01.setHours(6, 1, 0, 0);
