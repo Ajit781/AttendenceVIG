@@ -13,6 +13,7 @@ import { Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import { useEffect, useRef, useState } from "react";
+import { Platform } from "react-native";
 import { TabsLoadingProvider } from "../context/TabsLoadingContext";
 
 // 🟦 ADD NOTIFICATIONS
@@ -24,13 +25,29 @@ SplashScreen.preventAutoHideAsync();
 // 🟦 Notification Handler (global)
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
-    shouldShowBanner: true,
     shouldShowAlert: true,
     shouldPlaySound: true,
-    shouldSetBadge: false,
+    shouldSetBadge: true,
+    shouldShowBanner: true,
     shouldShowList: true,
   }),
 });
+
+// 🟦 Define Native Action Categories
+if (Platform.OS !== 'web') {
+  Notifications.setNotificationCategoryAsync('attendance-actions', [
+    {
+      identifier: 'check-in',
+      buttonTitle: 'Check In Now ⏰',
+      options: { opensAppToForeground: true },
+    },
+    {
+      identifier: 'dismiss',
+      buttonTitle: 'Dismiss',
+      options: { opensAppToForeground: false },
+    },
+  ]);
+}
 
 export default function RootLayout() {
   useFrameworkReady();

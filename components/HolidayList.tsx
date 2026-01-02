@@ -2,10 +2,9 @@ import * as FileSystem from 'expo-file-system/legacy';
 import { LinearGradient } from "expo-linear-gradient";
 import * as Print from 'expo-print'; // Import expo-print
 import * as Sharing from 'expo-sharing';
-import { Calendar, CheckCircle, Download, X } from "lucide-react-native";
+import { Calendar, Download, X } from "lucide-react-native";
 import React, { useEffect } from "react";
 import {
-    Alert,
     Modal,
     ScrollView,
     StyleSheet,
@@ -16,6 +15,7 @@ import {
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { downloadHolidayList } from "../api";
 import { LOGO_BASE64 } from "../constants/logoBase64";
+import CustomAlert from "./alert/IndexAlert";
 
 interface Holiday {
     holiday_date: string;
@@ -33,6 +33,23 @@ export const HolidayModal: React.FC<HolidayModalProps> = ({ visible, onClose }) 
     const [holidayList, setHolidayList] = React.useState<Holiday[]>([]);
     const [holidayYear, setHolidayYear] = React.useState("");
     const insets = useSafeAreaInsets();
+
+    // CustomAlert state
+    const [alertVisible, setAlertVisible] = React.useState(false);
+    const [alertConfig, setAlertConfig] = React.useState<{
+        type: "success" | "error" | "warning" | "info";
+        title: string;
+        message: string;
+    }>({
+        type: "info",
+        title: "",
+        message: "",
+    });
+
+    const showAlert = (type: "success" | "error" | "warning" | "info", title: string, message: string) => {
+        setAlertConfig({ type, title, message });
+        setAlertVisible(true);
+    };
 
     // 2. HTML Generator Function for Official Look
     const generateHtmlContent = () => {
@@ -200,17 +217,25 @@ export const HolidayModal: React.FC<HolidayModalProps> = ({ visible, onClose }) 
                         setHolidayYear(data[0]?.holiday_year);
                     }
                 } else {
-                    Alert.alert('Error', 'Failed to load holiday list');
+                    console.log("[fetchHolidayList] Failed to load initial holiday list");
                 }
             } catch (error) {
-                console.error("Fetch Error:", error);
-                Alert.alert('Error', 'An unexpected error occurred while loading holidays');
+                console.error("[fetchHolidayList] Connection Error:", error);
             }
         };
         fetchHolidayList();
     }, []);
 
     const handleDownloadPDF = async () => {
+        if (holidayList.length === 0) {
+            showAlert(
+                "warning",
+                "Data Unavailable",
+                "The holiday list for this year is not available yet or could not be loaded. Please check your internet and try again."
+            );
+            return;
+        }
+
         try {
             setIsDownloading(true);
 
@@ -230,7 +255,7 @@ export const HolidayModal: React.FC<HolidayModalProps> = ({ visible, onClose }) 
 
             if (isAvailable) {
                 // Determine a nice filename for the share dialog
-                const filename = `Holiday_List_${holidayYear}.pdf`;
+                const filename = `Holiday_List_${holidayYear || new Date().getFullYear()}.pdf`;
                 const directory = (FileSystem as any).cacheDirectory || (FileSystem as any).documentDirectory;
                 const destinationUri = directory + filename;
 
@@ -242,19 +267,23 @@ export const HolidayModal: React.FC<HolidayModalProps> = ({ visible, onClose }) 
 
                 await Sharing.shareAsync(destinationUri, {
                     mimeType: 'application/pdf',
-                    dialogTitle: `Download Holiday List ${holidayYear}`,
+                    dialogTitle: `Download Holiday List ${holidayYear || new Date().getFullYear()}`,
                     UTI: 'com.adobe.pdf'
                 });
             } else {
-                Alert.alert("Error", "Sharing is not available on this device");
+                showAlert(
+                    "warning",
+                    "Unable to Share",
+                    "We couldn't open the sharing options on your device. You can still view the list on this screen."
+                );
             }
 
         } catch (error) {
             console.error("Error generating PDF:", error);
-            Alert.alert(
-                "Error",
-                "Failed to generate holiday list. Please try again.",
-                [{ text: "OK", style: "default" }]
+            showAlert(
+                "error",
+                "Generation Issue",
+                "We had trouble creating your PDF document. Please wait a moment and try again."
             );
         } finally {
             setIsDownloading(false);
@@ -316,18 +345,18 @@ export const HolidayModal: React.FC<HolidayModalProps> = ({ visible, onClose }) 
                             </View>
                             <Text style={styles.infoTitle}>Annual Holiday Calendar</Text>
                             <Text style={styles.infoDescription}>
-                               {`Access the complete holiday list for the year ${holidayYear}. Download the PDF to view all holidays with dates and plan your time off accordingly.`}
+                                {`Access the complete holiday list for the year ${holidayYear}. Download the PDF to view all holidays with dates and plan your time off accordingly.`}
                             </Text>
                         </View>
 
                         {/* Important Notes */}
-                       
+
 
                         <View style={{ height: 100 }} />
                     </ScrollView>
 
                     {/* Download Button */}
-                    <View style={[styles.downloadButtonContainer, { paddingBottom: insets.bottom + 20 }]}>
+                    <View style={[styles.downloadButtonContainer, { paddingBottom: 20 }]}>
                         <TouchableOpacity
                             style={styles.downloadButton}
                             onPress={handleDownloadPDF}
@@ -350,6 +379,13 @@ export const HolidayModal: React.FC<HolidayModalProps> = ({ visible, onClose }) 
                     </View>
                 </SafeAreaView>
             </View>
+            <CustomAlert
+                visible={alertVisible}
+                type={alertConfig.type}
+                title={alertConfig.title}
+                message={alertConfig.message}
+                onClose={() => setAlertVisible(false)}
+            />
         </Modal>
     );
 };

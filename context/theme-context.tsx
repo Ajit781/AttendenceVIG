@@ -1,5 +1,5 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 
 type Theme = {
   background: string;
@@ -13,6 +13,7 @@ type Theme = {
   warning: string;
   error: string;
   border: string;
+  backgroundGradient: [string, string]; // Added backgroundGradient
 };
 
 const lightTheme: Theme = {
@@ -27,6 +28,7 @@ const lightTheme: Theme = {
   warning: '#F59E0B',
   error: '#EF4444',
   border: '#E2E8F0',
+  backgroundGradient: ['#667eea', '#764ba2'], // Added backgroundGradient
 };
 
 const darkTheme: Theme = {
@@ -41,6 +43,7 @@ const darkTheme: Theme = {
   warning: '#F59E0B',
   error: '#EF4444',
   border: '#334155',
+  backgroundGradient: ['#1e3a8a', '#1e293b'], // Added backgroundGradient
 };
 
 type ThemeContextType = {

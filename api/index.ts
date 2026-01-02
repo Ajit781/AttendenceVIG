@@ -1,13 +1,13 @@
 
 
 const authCredentials = "Basic dGVzdDAwMDE6YWRtaW5AMTIz";
-// const apiUrlAuth = "http://115.187.62.16:8005/VYOMAUMSRestAPI/api/auth";
-// const apiUrlUser = "http://115.187.62.16:8005/VYOMAUMSRestAPI/api/user";
-// const apiUrlAdmin = "http://115.187.62.16:8005/VYOMAUMSRestAPI/api/admin";
+const apiUrlAuth = "http://115.187.62.16:8005/VYOMAUMSRestAPI/api/auth";
+const apiUrlUser = "http://115.187.62.16:8005/VYOMAUMSRestAPI/api/user";
+const apiUrlAdmin = "http://115.187.62.16:8005/VYOMAUMSRestAPI/api/admin";
 
-const apiUrlAuth = "https://vigpl.com/VYOMAUMSRestAPI/api/auth";
-const apiUrlUser = "https://vigpl.com/VYOMAUMSRestAPI/api/user";
-const apiUrlAdmin = "https://vigpl.com/VYOMAUMSRestAPI/api/admin";
+// const apiUrlAuth = "https://vigpl.com/VYOMAUMSRestAPI/api/auth";
+// const apiUrlUser = "https://vigpl.com/VYOMAUMSRestAPI/api/user";
+// const apiUrlAdmin = "https://vigpl.com/VYOMAUMSRestAPI/api/admin";
 
 
 export async function generateToken() {
@@ -449,6 +449,7 @@ export async function getCheckInTime(employee_id: string, user_id: string) {
     }
 
     const text = await response.json();
+    console.log("break", text);
     return text;
   } catch (error) {
     console.error("Error fetching check-in time:", error);
@@ -488,7 +489,7 @@ export async function downloadholidaylist() {
 
 export async function downloadHolidayList(listyear: number) {
 
-console.log("downloadHolidayList listyear:", listyear);
+  console.log("downloadHolidayList listyear:", listyear);
 
 
   const url = `${apiUrlAdmin}/getOfficialHolidayList`;
@@ -525,3 +526,41 @@ console.log("downloadHolidayList listyear:", listyear);
 }
 
 
+
+export async function savePushToken(emp_id: string, notification_token: string) {
+  // Dummy endpoint - replace with real URL later
+  const url = `${apiUrlUser}/saveNotificationTokenByEmpID`;
+
+  console.log(`[PushToken] Attempting to save token for employee ${emp_id}:`, notification_token);
+
+  try {
+    const tokenData = await generateToken();
+    const token = tokenData?.token || tokenData;
+    
+    const response = await fetch(url, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ emp_id, notification_token }),
+    });
+
+    if (response.status === 401) {
+      throw new Error("Unauthorized");
+    }
+
+    if(!response.ok){
+      throw new Error("Network response was not ok");
+    }
+
+
+
+    const data = await response.json();
+    console.log("savePushToken data:", data);
+    return data;
+  } catch (error) {
+    console.log("Error saving push token:", error);
+    throw error;
+  }
+}

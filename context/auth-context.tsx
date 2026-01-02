@@ -1,5 +1,6 @@
 import { authenticateUser, getUserDetailsByUserID } from '@/api';
 import { useTabsLoading } from '@/context/TabsLoadingContext';
+import { registerPushToken } from '@/utils/RegisterPushToken';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { router } from 'expo-router';
 import React, { createContext, useContext, useEffect, useState } from 'react';
@@ -31,7 +32,7 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
-  const [isAuthInitializing, setIsAuthInitializing] = useState(true); 
+  const [isAuthInitializing, setIsAuthInitializing] = useState(true);
   const [reloadUser, setReloadUser] = useState(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const { setTabsContentReady } = useTabsLoading();
@@ -66,8 +67,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           const storedUser: User = JSON.parse(userDataString);
           setUser(storedUser);
 
-          if (storedUser.user_id) {
+          if (storedUser?.user_id) {
             await fetchAndSetFullUserDetails(storedUser.user_id);
+            // Sync push token on app start if user exists
+            if (storedUser.employee_id) {
+              registerPushToken(storedUser.employee_id);
+            }
           } else {
             console.warn("Stored user data missing user_id. Cannot fetch full details.");
             setUser(null);
@@ -102,19 +107,25 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     let loginSuccessful = false;
     try {
       const response = await authenticateUser(email, password);
-      
+
       if (response?.data) {
         const authData = response.data;
-        
+
         if (!authData.user_id) {
-            console.error("Authentication response is missing user_id.");
-            return false;
+          console.error("Authentication response is missing user_id.");
+          return false;
         }
 
         await AsyncStorage.setItem('user', JSON.stringify(authData));
         setUser(authData);
 
         await fetchAndSetFullUserDetails(authData.user_id);
+
+        // Sync push token after successful login
+        if (authData.employee_id) {
+          registerPushToken(authData.employee_id);
+        }
+
         loginSuccessful = true;
       }
       return loginSuccessful;
@@ -122,7 +133,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       console.error('Login error:', error);
       return false;
     } finally {
-      setIsAuthInitializing(false); 
+      setIsAuthInitializing(false);
     }
   };
 
@@ -137,7 +148,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         'profileImageUri',
         'userPreferences',
       ]);
-      
+
       const allKeys = await AsyncStorage.getAllKeys();
       const sessionKeys = allKeys.filter(key =>
         key.endsWith('_attendance_sessions') ||
@@ -158,7 +169,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setIsAuthInitializing(false);
         setTabsContentReady(false);
       }, 300);
-      
+
     } catch (error) {
       console.error('Logout error:', error);
       setIsLoggingOut(false);
@@ -169,7 +180,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     // Whenever auth finishes initializing and not logging out, setTabsContentReady according to user
-    if (!isAuthInitializing && !isLoggingOut) { 
+    if (!isAuthInitializing && !isLoggingOut) {
       if (user) {
         router.replace('/(tabs)');
         setTabsContentReady(true);

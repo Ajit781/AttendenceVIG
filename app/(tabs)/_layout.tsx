@@ -1,12 +1,11 @@
 // tabs/_layout.tsx
 import { useAuth } from "@/context/auth-context";
 import { ThemeProvider, useTheme } from "@/context/theme-context";
-import { AlertProvider } from "@/hooks/use-custom-alert";
 import { Redirect, Tabs } from "expo-router";
 import { FileText, Chrome as Home, User } from "lucide-react-native";
+import { ActivityIndicator, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Toaster } from "sonner-native";
-import { ActivityIndicator, View, Text } from "react-native";
 import {
   useTabsLoading,
 } from "../../context/TabsLoadingContext"; // Import the new context
@@ -20,21 +19,21 @@ function TabLayoutInner() {
   console.log("HI tabs");
 
   // 1. Show global Auth loading if AuthContext is busy (e.g., during logout or initial auth check)
-  // if (isAuthInitializing || isLoggingOut) {
-  //   console.log("TabLayout: Global Auth is loading");
-  //   return (
-  //     <View
-  //       style={{
-  //         flex: 1,
-  //         justifyContent: "center",
-  //         alignItems: "center",
-  //         backgroundColor: colors.background,
-  //       }}
-  //     >
-  //       <ActivityIndicator size="large" color={colors.primary} />
-  //     </View>
-  //   );
-  // }
+  if (isAuthInitializing || isLoggingOut) {
+    console.log("TabLayout: Global Auth is loading");
+    return (
+      <View
+        style={{
+          flex: 1,
+          justifyContent: "center",
+          alignItems: "center",
+          backgroundColor: colors.background,
+        }}
+      >
+        <ActivityIndicator size="large" color={colors.primary} />
+      </View>
+    );
+  }
 
   // 2. If Auth is done, but there's no user, redirect to login (safety net)
   if (!user) {
@@ -43,26 +42,26 @@ function TabLayoutInner() {
 
   // 3. If Auth is done and user exists, but the *initial tab content is not ready*,
   //    show a loading indicator for the tabs themselves. This covers the "white page" flicker.
-  // if (!isTabsContentReady) {
-  //   console.log(
-  //     "TabLayout: Waiting for tab content to be ready (isTabsContentReady = false)"
-  //   );
-  //   return (
-  //     <View
-  //       style={{
-  //         flex: 1,
-  //         justifyContent: "center",
-  //         alignItems: "center",
-  //         backgroundColor: colors.background,
-  //       }}
-  //     >
-  //       <ActivityIndicator size="large" color={colors.primary} />
-  //       <Text style={{ color: colors.text, fontSize: 16, fontWeight: "600" }}>
-  //         Loading your workspace...
-  //       </Text>
-  //     </View>
-  //   );
-  // }
+  if (!isTabsContentReady) {
+    console.log(
+      "TabLayout: Waiting for tab content to be ready (isTabsContentReady = false)"
+    );
+    return (
+      <View
+        style={{
+          flex: 1,
+          justifyContent: "center",
+          alignItems: "center",
+          backgroundColor: colors.background,
+        }}
+      >
+        <ActivityIndicator size="large" color={colors.primary} />
+        <Text style={{ color: colors.text, fontSize: 16, fontWeight: "600" }}>
+          Loading your workspace...
+        </Text>
+      </View>
+    );
+  }
 
   // 4. Everything is ready, render the actual Tabs navigator.
   return (
@@ -119,7 +118,7 @@ export default function TabLayout() {
   return (
     <ThemeProvider>
       {/* <AlertProvider> */}
-        <TabLayoutInner />
+      <TabLayoutInner />
       {/* </AlertProvider> */}
     </ThemeProvider>
   );

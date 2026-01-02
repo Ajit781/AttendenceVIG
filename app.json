@@ -27,9 +27,9 @@
     },
     "notification": {
       "icon": "./assets/images/favicon.png",
-      "color": "#ffffff",
+      "color": "#6366f1",
       "androidMode": "default",
-      "androidCollapsedTitle": "New Notification"
+      "androidCollapsedTitle": "VIG Attendance Update"
     },
     "web": {
       "bundler": "metro",
