@@ -101,7 +101,7 @@ const RecentActivitySection: React.FC<RecentActivitySectionProps> = ({
 const styles = StyleSheet.create({
     activitySection: {
         marginHorizontal: 20,
-        marginBottom: 40,
+        marginBottom: 20,
     },
     sectionHeader: {
         flexDirection: "row",

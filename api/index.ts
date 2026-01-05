@@ -536,7 +536,7 @@ export async function savePushToken(emp_id: string, notification_token: string) 
   try {
     const tokenData = await generateToken();
     const token = tokenData?.token || tokenData;
-    
+
     const response = await fetch(url, {
       method: "POST",
       headers: {
@@ -550,17 +550,118 @@ export async function savePushToken(emp_id: string, notification_token: string) 
       throw new Error("Unauthorized");
     }
 
-    if(!response.ok){
+    if (!response.ok) {
       throw new Error("Network response was not ok");
     }
-
-
 
     const data = await response.json();
     console.log("savePushToken data:", data);
     return data;
   } catch (error) {
     console.log("Error saving push token:", error);
+    throw error;
+  }
+}
+
+export async function uploadProfileImage(emp_id: string, imageUri: string | null, status: number) {
+  const url = `${apiUrlAdmin}/saveEmpPersonalImage`;
+  console.log(`[API] Processing profile image for ${emp_id}. Status: ${status}, URI: ${imageUri}`);
+
+  try {
+    const tokenData = await generateToken();
+    const token = tokenData?.token || tokenData;
+
+    const formData = new FormData();
+
+    // Only append image if one is provided (Status 1 or 2)
+    if (imageUri && status !== 3) {
+      const filename = imageUri.split('/').pop() || 'profile.jpg';
+      const match = /\.(\w+)$/.exec(filename);
+      const type = match ? `image/${match[1]}` : 'image/jpeg';
+
+      formData.append('emp_img', {
+        uri: imageUri,
+        name: filename,
+        type: type,
+      } as any);
+    }
+
+    // applicationDetails part
+    const applicationDetails = JSON.stringify({
+      emp_id: emp_id,
+      image_status: status
+    });
+
+    formData.append('applicationDetails', applicationDetails);
+
+    const response = await fetch(url, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "accept": "*/*",
+      },
+      body: formData,
+    });
+
+    if (response.status === 401) {
+      throw new Error("Unauthorized");
+    }
+
+    if (!response.ok) {
+      const errorText = await response.text();
+      throw new Error(`Operation failed: ${response.status} - ${errorText}`);
+    }
+
+    const data = await response.json();
+    console.log("uploadProfileImage response:", data);
+    return data;
+  } catch (error) {
+    console.error("Error processing profile image:", error);
+    throw error;
+  }
+}
+
+export async function deleteProfileImage(emp_id: string) {
+  // Dummy implementation
+  console.log(`[API] Deleting profile image for ${emp_id}`);
+  return new Promise((resolve) => {
+    setTimeout(() => {
+      resolve({ status: 200, message: "Profile image deleted successfully" });
+    });
+  });
+}
+
+export async function getImgAsBase64ByFileName(fileName: string) {
+  const url = `${apiUrlAdmin}/getImgAsBase64ByFileName/${fileName}`;
+  console.log(`[API] Fetching base64 image for: ${fileName}`);
+
+  try {
+    const tokenData = await generateToken();
+    const token = tokenData?.token || tokenData;
+
+    const response = await fetch(url, {
+      method: "GET",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "accept": "*/*",
+      },
+    });
+
+    if (response.status === 401) {
+      throw new Error("Unauthorized");
+    }
+
+    if (!response.ok) {
+      const errorText = await response.text();
+      throw new Error(`Fetch failed: ${response.status} - ${errorText}`);
+    }
+
+    const data = await response.json();
+    console.log("getImgAsBase64ByFileName data:", data);
+    // Use text() because the response is likely a raw base64 string
+    return data;
+  } catch (error) {
+    console.error("Error fetching base64 image:", error);
     throw error;
   }
 }

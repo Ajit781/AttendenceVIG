@@ -1,40 +1,42 @@
 "use client";
 
+import {
+  getImgAsBase64ByFileName,
+  uploadProfileImage
+} from "@/api";
+import CustomAlert from "@/components/custom-alert";
+import { PhotoOptionsModal } from "@/components/profile/PhotoOptionsModal";
 import { useAuth } from "@/context/auth-context";
 import { useTheme } from "@/context/theme-context";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as ImagePicker from "expo-image-picker";
 import { LinearGradient } from "expo-linear-gradient";
 import {
+  BriefcaseBusiness,
   Building2,
   Calendar,
   Camera,
   Droplet,
-  Hash,
-  Key,
+  IdCard,
   LogOut,
+  Mail,
   Moon,
   Phone,
-  Shield,
   Sun,
-  User as UserIcon,
-  BriefcaseBusiness,
-  IdCard,
-  Mail,
+  User as UserIcon
 } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import {
+  ActivityIndicator,
   Image,
   ScrollView,
   StyleSheet,
   Switch,
   Text,
   TouchableOpacity,
-  View,
-  ActivityIndicator,
+  View
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import CustomAlert from "@/components/custom-alert";
 
 interface UserData {
   userfullname: string;
@@ -49,43 +51,79 @@ interface UserData {
   bloodGroup: string;
 }
 
-const PROFILE_IMAGE_KEY = "profileImageUri";
 
 export default function Profile() {
   const { colors, isDark, toggleTheme } = useTheme();
-  const { logout, user, isAuthInitializing, isLoggingOut } = useAuth();
+  const { logout, user, isAuthInitializing, isLoggingOut, fetchAndSetFullUserDetails } = useAuth();
   const [notificationsEnabled, setNotificationsEnabled] = useState(true);
   const [biometricEnabled, setBiometricEnabled] = useState(false);
   const [userData, setUserData] = useState<UserData | null>(null);
   const [loading, setLoading] = useState(true);
-  const [profileImage, setProfileImage] = useState<string | null>(null);
+  const [imageLoading, setImageLoading] = useState(false);
+  const [profileImageBase64, setProfileImageBase64] = useState<string | null>(null);
+  const [isPhotoModalVisible, setIsPhotoModalVisible] = useState(false);
   const [alertInfo, setAlertInfo] = useState<any>({
     visible: false,
     type: "success",
     message: "",
     title: "",
-    onClose: () => {},
-    onCancel: () => {},
+    onClose: () => { },
+    onCancel: () => { },
   });
 
   useEffect(() => {
     loadUserData();
     loadUserPreferences();
-    loadProfileImage();
   }, [user]);
 
-  // Loads saved profile image
-  const loadProfileImage = async () => {
-    try {
-      const uri = await AsyncStorage.getItem(PROFILE_IMAGE_KEY);
-      if (uri) setProfileImage(uri);
-    } catch (error) {
-      console.log("Error loading profile image:", error);
-    }
-  };
+  useEffect(() => {
+    const fetchProfileImage = async () => {
+      setImageLoading(true);
+
+      if (user?.employee_image) {
+        // If it's already a local URI or full URL, use it
+        if (user.employee_image.startsWith('file:') ||
+          user.employee_image.startsWith('content:') ||
+          user.employee_image.startsWith('http') ||
+          user.employee_image.startsWith('data:')) {
+          setProfileImageBase64(user.employee_image);
+          setImageLoading(false);
+          return;
+        }
+
+        try {
+          const base64Data = await getImgAsBase64ByFileName(user.employee_image);
+          if (base64Data?.data) {
+            const imageSrc = base64Data.data.startsWith('data:image')
+              ? base64Data.data
+              : `data:image/jpeg;base64,${base64Data.data}`;
+            setProfileImageBase64(imageSrc);
+          } else {
+            setProfileImageBase64(null);
+          }
+        } catch (error) {
+          console.error("Failed to fetch base64 image:", error);
+          setProfileImageBase64(null);
+        } finally {
+          setImageLoading(false);
+        }
+      } else {
+        setProfileImageBase64(null);
+        setImageLoading(false);
+      }
+    };
+
+    fetchProfileImage();
+  }, [user?.employee_image]);
+
+  console.log("profileImageBase64", profileImageBase64);
 
   // Handles selection and storing of profile image
   const handleProfileImagePick = async () => {
+    setIsPhotoModalVisible(true);
+  };
+
+  const launchPicker = async () => {
     try {
       // Ask permission if needed
       const { status } =
@@ -111,20 +149,62 @@ export default function Profile() {
       });
 
       if (!result.canceled && result.assets && result.assets.length > 0) {
+        setImageLoading(true);
         const uri = result.assets[0].uri;
-        setProfileImage(uri);
-        await AsyncStorage.setItem(PROFILE_IMAGE_KEY, uri);
+
+        if (user?.employee_id) {
+          const status = user.employee_image ? 2 : 1;
+          await uploadProfileImage(user.employee_id, uri, status);
+        }
+
+        if (user?.user_id) {
+          await fetchAndSetFullUserDetails(user.user_id);
+        }
       }
-    } catch (error) {
+    } catch (error: any) {
       console.error("Image picking error:", error);
       setAlertInfo({
         visible: true,
         type: "error",
         title: "Image Selection Error",
-        message: "An error occurred while selecting the image.",
+        message: error.message || "An error occurred while selecting the image.",
         onConfirm: () => setAlertInfo((a: any) => ({ ...a, visible: false })),
         onCancel: undefined,
       });
+    } finally {
+      setImageLoading(false);
+    }
+  };
+
+  const handleRemoveProfileImage = async () => {
+    try {
+      setImageLoading(true);
+      if (user?.employee_id) {
+        await uploadProfileImage(user.employee_id, null, 3);
+      }
+
+      if (user?.user_id) {
+        await fetchAndSetFullUserDetails(user.user_id);
+      }
+
+      setAlertInfo({
+        visible: true,
+        type: "success",
+        title: "Success",
+        message: "Profile photo removed successfully",
+        onConfirm: () => setAlertInfo((a: any) => ({ ...a, visible: false })),
+      });
+    } catch (error: any) {
+      console.error("Error removing image:", error);
+      setAlertInfo({
+        visible: true,
+        type: "error",
+        title: "Error",
+        message: error.message || "Failed to remove profile photo",
+        onConfirm: () => setAlertInfo((a: any) => ({ ...a, visible: false })),
+      });
+    } finally {
+      setImageLoading(false);
     }
   };
 
@@ -218,10 +298,6 @@ export default function Profile() {
         try {
           setLoading(true);
           await logout();
-          const uri = await AsyncStorage.getItem(PROFILE_IMAGE_KEY);
-          if (uri) {
-            AsyncStorage.removeItem(PROFILE_IMAGE_KEY);
-          }
           setAlertInfo({
             visible: true,
             type: "success",
@@ -266,7 +342,7 @@ export default function Profile() {
     }
   };
 
-  function getFirstLetterCapital(str: string): string {
+  function getFirstLetterCapital(str: string | undefined): string {
     if (!str || typeof str !== "string") return "";
     return str.charAt(0).toUpperCase();
   }
@@ -286,7 +362,7 @@ export default function Profile() {
 
   const isLogoutButtonDisabled = isAuthInitializing || isLoggingOut;
 
-  if (isAuthInitializing || isLoggingOut) {
+  if (isAuthInitializing || isLoggingOut || loading) {
     return (
       <View
         style={[
@@ -296,7 +372,7 @@ export default function Profile() {
       >
         <ActivityIndicator size="large" color={colors.primary} />
         <Text style={[styles.loadingText, { color: colors.text }]}>
-          Logging out...
+          {isLoggingOut ? "Logging out..." : (loading ? "Please wait..." : "Loading...")}
         </Text>
       </View>
     );
@@ -319,6 +395,14 @@ export default function Profile() {
         style={[styles.container, { backgroundColor: colors.background }]}
         edges={["bottom"]}
       >
+        <PhotoOptionsModal
+          visible={isPhotoModalVisible}
+          onClose={() => setIsPhotoModalVisible(false)}
+          onChooseFromLibrary={launchPicker}
+          onRemovePhoto={handleRemoveProfileImage}
+          hasExistingPhoto={!!user?.employee_image}
+          colors={colors}
+        />
         <ScrollView style={styles.scrollView}>
           {/* Header with Gradient */}
           <LinearGradient
@@ -330,9 +414,11 @@ export default function Profile() {
             <View style={styles.header}>
               <View style={styles.profileImageContainer}>
                 <View style={styles.profileImageCircle}>
-                  {profileImage ? (
+                  {imageLoading ? (
+                    <ActivityIndicator size="large" color="white" />
+                  ) : profileImageBase64 ? (
                     <Image
-                      source={{ uri: profileImage }}
+                      source={{ uri: profileImageBase64 }}
                       style={{
                         width: 96,
                         height: 96,
@@ -347,7 +433,7 @@ export default function Profile() {
                         { fontSize: 54, fontWeight: "bold" },
                       ]}
                     >
-                      {getFirstLetterCapital(userData?.userfullname) || "U"}
+                      {getFirstLetterCapital(user?.user_full_name) || "U"}
                     </Text>
                   )}
                 </View>
@@ -664,7 +750,7 @@ export default function Profile() {
             <Text style={styles.logoutButtonText}>Logout</Text>
           </TouchableOpacity>
         </ScrollView>
-      </SafeAreaView>
+      </SafeAreaView >
     </>
   );
 }

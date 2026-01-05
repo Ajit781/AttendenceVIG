@@ -1,6 +1,6 @@
 
 import { LinearGradient } from "expo-linear-gradient";
-import { Bell, Download } from "lucide-react-native";
+import { Bell, Calendar } from "lucide-react-native";
 import React from "react";
 import {
     StatusBar,
@@ -63,20 +63,7 @@ const HomeHeader: React.FC<HomeHeaderProps> = ({
                                 >
                                     <View>
                                         <Bell size={20} color={colors.text} />
-                                        <View
-                                            style={{
-                                                position: "absolute",
-                                                top: -2,
-                                                right: -2,
-                                                width: 10,
-                                                height: 10,
-                                                borderRadius: 5,
-                                                backgroundColor: "#ef4444",
-                                                borderWidth: 1.5,
-                                                borderColor: colors.card,
-                                                zIndex: 10,
-                                            }}
-                                        />
+
                                     </View>
                                 </TouchableOpacity>
                             </View>
@@ -98,7 +85,7 @@ const HomeHeader: React.FC<HomeHeaderProps> = ({
                                     accessibilityLabel="HolidayList"
                                 >
                                     <View>
-                                        <Download size={20} color={colors.text} />
+                                        <Calendar size={20} color={colors.text} />
                                     </View>
                                 </TouchableOpacity>
                             </View>

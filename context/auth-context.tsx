@@ -26,6 +26,7 @@ type AuthContextType = {
   isAuthInitializing: boolean;
   setReloadUser: (reload: boolean) => void;
   isLoggingOut: boolean;
+  fetchAndSetFullUserDetails: (userId: string) => Promise<void>;
 };
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -178,21 +179,33 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
+  // Ref to track previous user state to prevent unnecessary redirects on updates
+  const prevUserRef = React.useRef<string | undefined>(undefined);
+
   useEffect(() => {
     // Whenever auth finishes initializing and not logging out, setTabsContentReady according to user
     if (!isAuthInitializing && !isLoggingOut) {
+      const currentUserId = user?.user_id;
+      const prevUserId = prevUserRef.current;
+
       if (user) {
-        router.replace('/(tabs)');
+        // Only redirect to tabs if we are logging in (coming from no user state)
+        // or if it's the very first load and we have a user.
+        if (!prevUserId) {
+          router.replace('/(tabs)');
+        }
         setTabsContentReady(true);
       } else {
         router.replace('/(auth)');
         setTabsContentReady(false);
       }
+
+      prevUserRef.current = currentUserId;
     }
   }, [user, isAuthInitializing, isLoggingOut, setTabsContentReady]);
 
   return (
-    <AuthContext.Provider value={{ user, login, logout, isAuthInitializing, setReloadUser, isLoggingOut }}>
+    <AuthContext.Provider value={{ user, login, logout, isAuthInitializing, setReloadUser, isLoggingOut, fetchAndSetFullUserDetails }}>
       {children}
     </AuthContext.Provider>
   );

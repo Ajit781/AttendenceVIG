@@ -3,7 +3,7 @@ import CustomAlert from "@/components/alert/IndexAlert";
 import AttendanceStats from "@/components/attendance-stats";
 import { useAuth } from "@/context/auth-context";
 import { useTheme } from "@/context/theme-context";
-import { useSystemNotifications } from "@/hooks/use-system-notifications";
+
 
 
 import {
@@ -41,7 +41,6 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TouchableOpacity,
   View
 } from "react-native";
 
@@ -109,7 +108,7 @@ async function getCurrentDayActiveAttendance(
 
 export default function Home() {
   const { colors, isDark } = useTheme();
-  const { triggerNativeDrawerNotification } = useSystemNotifications();
+
   const { user, logout, isAuthInitializing } = useAuth();
   const { width } = Dimensions.get("window");
 
@@ -1042,18 +1041,7 @@ export default function Home() {
             setShowAllRecentActivity={setShowAllRecentActivity}
             colors={colors}
           />
-          <TouchableOpacity
-            onPress={() => triggerNativeDrawerNotification(
-              "attendance",
-              "Morning Shift Reminder",
-              "Your shift starts in 15 minutes. Please mark your attendance to avoid being marked late."
-            )}
-            style={{ padding: 15, alignItems: 'center', marginBottom: 30 }}
-          >
-            <Text style={{ color: colors.primary, fontWeight: '600', fontSize: 13, textDecorationLine: 'underline' }}>
-              Test Native Drawer Design 📱
-            </Text>
-          </TouchableOpacity>
+
         </ScrollView>
       </View>
 
@@ -1083,7 +1071,7 @@ const styles = StyleSheet.create({
     marginTop: 5,
   },
   scrollContent: {
-    paddingBottom: 40,
+    paddingBottom: 20,
   },
   loadingContainer: {
     flex: 1,
