@@ -9,8 +9,11 @@ import { PhotoOptionsModal } from "@/components/profile/PhotoOptionsModal";
 import { useAuth } from "@/context/auth-context";
 import { useTheme } from "@/context/theme-context";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { useIsFocused } from "@react-navigation/native";
+import Constants from 'expo-constants';
 import * as ImagePicker from "expo-image-picker";
 import { LinearGradient } from "expo-linear-gradient";
+import { StatusBar } from "expo-status-bar";
 import {
   BriefcaseBusiness,
   Building2,
@@ -54,6 +57,7 @@ interface UserData {
 
 export default function Profile() {
   const { colors, isDark, toggleTheme } = useTheme();
+  const isFocused = useIsFocused();
   const { logout, user, isAuthInitializing, isLoggingOut, fetchAndSetFullUserDetails } = useAuth();
   const [notificationsEnabled, setNotificationsEnabled] = useState(true);
   const [biometricEnabled, setBiometricEnabled] = useState(false);
@@ -382,6 +386,7 @@ export default function Profile() {
 
   return (
     <>
+      {isFocused && <StatusBar style="light" backgroundColor={colors.primary} />}
       {alertInfo.visible && (
         <CustomAlert
           type={alertInfo.type}
@@ -393,7 +398,7 @@ export default function Profile() {
       )}
       <SafeAreaView
         style={[styles.container, { backgroundColor: colors.background }]}
-        edges={["bottom"]}
+        edges={["top"]}
       >
         <PhotoOptionsModal
           visible={isPhotoModalVisible}
@@ -466,7 +471,7 @@ export default function Profile() {
               </View>
             </View>
             <View style={styles.versionContainer}>
-              <Text style={styles.versionText}>v1.0.0</Text>
+              <Text style={styles.versionText}>v{Constants.expoConfig?.version}</Text>
             </View>
           </LinearGradient>
 

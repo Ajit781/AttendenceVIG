@@ -3,7 +3,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import * as Print from 'expo-print'; // Import expo-print
 import * as Sharing from 'expo-sharing';
 import { Calendar, Download, X } from "lucide-react-native";
-import React, { useEffect } from "react";
+import React from "react";
 import {
     Modal,
     ScrollView,
@@ -31,7 +31,7 @@ interface HolidayModalProps {
 export const HolidayModal: React.FC<HolidayModalProps> = ({ visible, onClose }) => {
     const [isDownloading, setIsDownloading] = React.useState(false);
     const [holidayList, setHolidayList] = React.useState<Holiday[]>([]);
-    const [holidayYear, setHolidayYear] = React.useState("");
+    const [holidayYear, setHolidayYear] = React.useState(new Date().getFullYear().toString());
     const insets = useSafeAreaInsets();
 
     // CustomAlert state
@@ -52,16 +52,12 @@ export const HolidayModal: React.FC<HolidayModalProps> = ({ visible, onClose }) 
     };
 
     // 2. HTML Generator Function for Official Look
-    const generateHtmlContent = () => {
+    const generateHtmlContent = (list: Holiday[], year: string) => {
         const logoSrc = `data:image/jpeg;base64,${LOGO_BASE64}`;
 
-        const tableRows = holidayList?.map((holiday, index) => {
-            // const dateObj = new Date(holiday.date);
-            // Format date nicely (e.g., "14 January 2025")
+        const tableRows = list?.map((holiday, index) => {
             const formattedDate = holiday?.holiday_date;
-            // Get day name (e.g., "Tuesday")
             const dayName = holiday?.day_name;
-
             const occasion = holiday?.holiday_name;
 
             return `
@@ -163,10 +159,9 @@ export const HolidayModal: React.FC<HolidayModalProps> = ({ visible, onClose }) 
         </head>
         <body>
             <div class="header">
-                <!-- Use the Base64 logo source -->
                 <img src="${logoSrc}" class="logo" alt="Logo" />
-                <h3>Official Holiday Calendar ${holidayYear}</h3>
-                <div class="subtitle">Effective from January 1st, ${holidayYear} to December 31st, ${holidayYear}</div>
+                <h3>Official Holiday Calendar ${year}</h3>
+                <div class="subtitle">Effective from January 1st, ${year} to December 31st, ${year}</div>
             </div>
 
             <table>
@@ -195,54 +190,53 @@ export const HolidayModal: React.FC<HolidayModalProps> = ({ visible, onClose }) 
         `;
     };
 
-    useEffect(() => {
-        const fetchHolidayList = async () => {
-            try {
-                const listyear = new Date().getFullYear();
-                const response = await downloadHolidayList(listyear);
-
-                if (response?.status === 0) {
-                    // Extract data safely
-                    const data = response?.data;
-
-                    // console.log("downloadHolidayList data:", data[0]?.holiday_year);
-
-                    if (Array.isArray(data)) {
-                        setHolidayList(data);
-                        // If it's an array, holiday_year might be at the root or we use the local variable
-                        setHolidayYear(data[0]?.holiday_year);
-                    } else if (data && typeof data === 'object') {
-                        // If it's an object, it might contain the list and the year
-                        setHolidayList(data?.list || []);
-                        setHolidayYear(data[0]?.holiday_year);
-                    }
-                } else {
-                    console.log("[fetchHolidayList] Failed to load initial holiday list");
-                }
-            } catch (error) {
-                console.error("[fetchHolidayList] Connection Error:", error);
-            }
-        };
-        fetchHolidayList();
-    }, []);
-
     const handleDownloadPDF = async () => {
-        if (holidayList.length === 0) {
-            showAlert(
-                "warning",
-                "Data Unavailable",
-                "The holiday list for this year is not available yet or could not be loaded. Please check your internet and try again."
-            );
-            return;
-        }
-
         try {
             setIsDownloading(true);
 
-            // 1. Generate HTML (Using embedded LOGO_BASE64)
-            const html = generateHtmlContent();
+            // 1. Fetch Fresh Holiday List
+            const listyear = new Date().getFullYear();
+            const response = await downloadHolidayList(listyear);
+
+            if (response?.status !== 0 || !response?.data) {
+                showAlert(
+                    "info",
+                    "Calendar Sync Incomplete",
+                    "We're having trouble retrieving the latest holiday list. Please try again in a few moments."
+                );
+                setIsDownloading(false);
+                return;
+            }
+
+            // Extract data safely
+            const data = response?.data;
+            let currentList: Holiday[] = [];
+            let currentYear = listyear.toString();
+
+            if (Array.isArray(data)) {
+                currentList = data;
+                currentYear = data[0]?.holiday_year || listyear.toString();
+            } else if (data && typeof data === 'object') {
+                currentList = data?.list || [];
+                currentYear = data[0]?.holiday_year || listyear.toString();
+            }
+
+            if (currentList.length === 0) {
+                showAlert(
+                    "warning",
+                    "List Not Found",
+                    "No holidays have been scheduled for the current year yet. Please check back later."
+                );
+                setIsDownloading(false);
+                return;
+            }
+
+            // Update state (though primarily used for PDF generation here)
+            setHolidayList(currentList);
+            setHolidayYear(currentYear);
 
             // 2. Generate PDF using expo-print
+            const html = generateHtmlContent(currentList, currentYear);
             const { uri } = await Print.printToFileAsync({
                 html: html,
                 base64: false,
@@ -254,12 +248,10 @@ export const HolidayModal: React.FC<HolidayModalProps> = ({ visible, onClose }) 
             const isAvailable = await Sharing.isAvailableAsync();
 
             if (isAvailable) {
-                // Determine a nice filename for the share dialog
-                const filename = `Holiday_List_${holidayYear || new Date().getFullYear()}.pdf`;
+                const filename = `Official_Holiday_List_${currentYear}.pdf`;
                 const directory = (FileSystem as any).cacheDirectory || (FileSystem as any).documentDirectory;
                 const destinationUri = directory + filename;
 
-                // Copy to a new URI with the desired filename
                 await FileSystem.copyAsync({
                     from: uri,
                     to: destinationUri
@@ -267,23 +259,23 @@ export const HolidayModal: React.FC<HolidayModalProps> = ({ visible, onClose }) 
 
                 await Sharing.shareAsync(destinationUri, {
                     mimeType: 'application/pdf',
-                    dialogTitle: `Download Holiday List ${holidayYear || new Date().getFullYear()}`,
+                    dialogTitle: `Download Holiday List ${currentYear}`,
                     UTI: 'com.adobe.pdf'
                 });
             } else {
                 showAlert(
                     "warning",
-                    "Unable to Share",
-                    "We couldn't open the sharing options on your device. You can still view the list on this screen."
+                    "System Restriction",
+                    "Your device's sharing capability is currently unavailable. Please try again or contact support."
                 );
             }
 
         } catch (error) {
-            console.error("Error generating PDF:", error);
+            console.error("Error during PDF process:", error);
             showAlert(
                 "error",
-                "Generation Issue",
-                "We had trouble creating your PDF document. Please wait a moment and try again."
+                "Connection Interrupted",
+                "We couldn't reach the server to generate your holiday list. Please check your internet connection."
             );
         } finally {
             setIsDownloading(false);

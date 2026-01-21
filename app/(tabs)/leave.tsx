@@ -2,7 +2,7 @@ import {
   getOrgLeaveType,
   leaveCount,
   leaveReasonList,
-  saveEmpLeaveRequest,
+  saveEmpLeaveRequest
 } from "@/api";
 import CustomAlert from "@/components/alert/CustomAlert";
 import { useAuth } from "@/context/auth-context";
@@ -10,7 +10,7 @@ import { useTheme } from "@/context/theme-context";
 import DateTimePicker, {
   DateTimePickerEvent,
 } from "@react-native-community/datetimepicker";
-import { useFocusEffect } from '@react-navigation/native'; // Import useFocusEffect
+import { useFocusEffect, useIsFocused } from '@react-navigation/native'; // Import useFocusEffect
 import { StatusBar } from "expo-status-bar";
 import {
   CircleAlert as AlertCircle,
@@ -50,8 +50,10 @@ type LeaveRequest = {
   leave_end_date: string;
   reason_of_leave: string;
   leave_status: string;
-  applied_on: string; // Corrected from applied_date
+  applied_on: string;
   reject_reason?: string;
+  is_half_day?: boolean;
+  half_day_session?: string;
 };
 
 interface AlertInfo {
@@ -75,7 +77,8 @@ const LOAD_MORE_INCREMENT = 7;
 
 export default function Leave() {
   const { colors, isDark } = useTheme();
-  const { user, loading: authLoading } = useAuth();
+  const isFocused = useIsFocused();
+  const { user, isAuthInitializing: authLoading } = useAuth();
   const [showModal, setShowModal] = useState(false);
   const [leaveTypes, setLeaveTypes] = useState<any[]>([]);
   const [leaveRequests, setLeaveRequests] = useState<LeaveRequest[]>([]);
@@ -102,6 +105,8 @@ export default function Leave() {
   const [toDate, setToDate] = useState("");
   const [reason, setReason] = useState("");
   const [eligible, setEligible] = useState(false);
+  const [isHalfDay, setIsHalfDay] = useState(false);
+  const [halfDaySession, setHalfDaySession] = useState<"first_half" | "second_half" | "">("");
   const [alertInfo, setAlertInfo] = useState<
     AlertInfo & { title?: string; onClose?: () => void; onCancel?: () => void }
   >({
@@ -125,6 +130,8 @@ export default function Leave() {
       setToDate("");
       setReason("");
       setEligible(false);
+      setIsHalfDay(false);
+      setHalfDaySession("");
       setSubmitting(false);
       setLoading(false);
       setFilterStatus("all");
@@ -146,6 +153,8 @@ export default function Leave() {
       setReason("");
       setEligible(false);
       setSubmitting(false);
+      setIsHalfDay(false);
+      setHalfDaySession("");
       setFilterStatus("all");
       setVisibleRequestsCount(INITIAL_LOAD_LIMIT); // Reset pagination
     };
@@ -270,12 +279,55 @@ export default function Leave() {
   };
 
   const handleSubmitLeave = async () => {
-    if (!selectedLeaveType || !fromDate || !toDate || !reason.trim()) {
+    // 1. Basic validation for all leave types
+    if (!isHalfDay && !selectedLeaveType) {
       setAlertInfo({
         visible: true,
         type: "error",
-        title: "Missing Fields",
-        message: "Please fill in all fields.",
+        title: "Selection Required",
+        message: "Please choose a 'Leave Type'.",
+      });
+      return;
+    }
+
+    if (!fromDate) {
+      setAlertInfo({
+        visible: true,
+        type: "error",
+        title: "Date Required",
+        message: isHalfDay ? "Please choose the 'Leave Date'." : "Please choose the 'From Date'.",
+      });
+      return;
+    }
+
+    if (!isHalfDay && !toDate) {
+      setAlertInfo({
+        visible: true,
+        type: "error",
+        title: "Date Required",
+        message: "Please choose the 'To Date'.",
+      });
+      return;
+    }
+
+    // 2. Specific validation for Half-Day
+    if (isHalfDay && !halfDaySession) {
+      setAlertInfo({
+        visible: true,
+        type: "error",
+        title: "Session Required",
+        message: "Please select a session (First Half or Second Half).",
+      });
+      return;
+    }
+
+    // 3. Reason/Description validation (Mandatory for all)
+    if (!reason.trim()) {
+      setAlertInfo({
+        visible: true,
+        type: "error",
+        title: "Reason Required",
+        message: "Please provide a reason for your leave request.",
       });
       return;
     }
@@ -285,7 +337,7 @@ export default function Leave() {
         visible: true,
         type: "error",
         title: "Missing Information",
-        message: "User information not available.",
+        message: "User information not available. Please try logging in again.",
       });
       return;
     }
@@ -295,15 +347,28 @@ export default function Leave() {
       const formattedFromDate = formatDateToDDMMYYYY(fromDate);
       const formattedToDate = formatDateToDDMMYYYY(toDate);
 
+      // Map session to numerical value: 1 for First Half, 2 for Second Half, 0 otherwise
+      let sessionValue = 0;
+      if (isHalfDay) {
+        if (halfDaySession === "first_half") {
+          sessionValue = 1;
+        } else if (halfDaySession === "second_half") {
+          sessionValue = 2;
+        }
+      }
+
+      // Unified API call for both Full-Day and Half-Day leaves
       const data = await saveEmpLeaveRequest(
         user.employee_id,
-        selectedLeaveType,
+        selectedLeaveType || 4,
         formattedFromDate,
         formattedToDate,
-        reason
+        reason,
+        isHalfDay,
+        sessionValue
       );
 
-      if (data.status === 0) {
+      if (data?.status === 0) {
         setAlertInfo({
           visible: true,
           type: "success",
@@ -339,6 +404,8 @@ export default function Leave() {
     setFromDate("");
     setToDate("");
     setReason("");
+    setIsHalfDay(false);
+    setHalfDaySession("");
   };
 
   const handleAlertConfirm = () => {
@@ -429,6 +496,7 @@ export default function Leave() {
               alignItems: "center",
             },
           ]}
+          edges={["top"]}
         >
           <Text
             style={{
@@ -448,9 +516,10 @@ export default function Leave() {
 
   return (
     <>
-      <StatusBar style="dark" />
+      {isFocused && <StatusBar style="dark" />}
       <SafeAreaView
         style={[styles.container, { backgroundColor: colors.background }]}
+        edges={["top"]}
       >
         {alertInfo.visible && (
           <CustomAlert
@@ -820,59 +889,176 @@ export default function Leave() {
                 style={styles.modalScroll}
                 showsVerticalScrollIndicator={false}
               >
-                <Text style={[styles.inputLabel, { color: colors.text }]}>
-                  Leave Type
-                </Text>
-                <View style={styles.leaveTypeSelection}>
-                  {count.map((type) => (
-                    <TouchableOpacity
-                      key={type.leave_type_id}
-                      style={[
-                        styles.leaveTypeOption,
-                        {
-                          backgroundColor:
-                            selectedLeaveType === type.leave_type_id
-                              ? colors.primary
-                              : colors.background,
-                          borderColor: colors.border,
-                        },
-                      ]}
-                      onPress={() => {
-                        setSelectedLeaveType(type.leave_type_id);
-                        // Always reset dates when leave type changes to ensure a valid flow
+                <View style={styles.halfDayContainer}>
+                  <Text style={[styles.inputLabel, { color: colors.text, marginTop: 0, marginBottom: 8 }]}>
+                    Half-Day Leave
+                  </Text>
+                  <TouchableOpacity
+                    style={[
+                      styles.halfDayToggle,
+                      {
+                        backgroundColor: isHalfDay ? colors.primary : colors.background,
+                        borderColor: colors.border,
+                      },
+                    ]}
+                    onPress={() => {
+                      const newHalfDayState = !isHalfDay;
+                      setIsHalfDay(newHalfDayState);
+                      if (newHalfDayState) {
+                        // When enabling half-day:
+                        // 1. Reset leave type
+                        setSelectedLeaveType(null);
+                        // 2. Set current date as from date and to date
+                        const today = new Date().toISOString().split("T")[0];
+                        setFromDate(today);
+                        setToDate(today);
+                        // 3. Reset session selection
+                        setHalfDaySession("");
+                      } else {
+                        // When disabling half-day, reset dates and reason
                         setFromDate("");
                         setToDate("");
-
-                        // Show notice for Privilege Leave
-                        if (type.leave_type?.toLowerCase().includes("privilege")) {
-                          setAlertInfo({
-                            visible: true,
-                            type: "success",
-                            title: "Privilege Leave Notice",
-                            message: "Please note: Privilege Leave can only be applied for dates at least 30 days from today.",
-                          });
-                        }
-                      }}
-                    >
-                      <Text
-                        style={[
-                          styles.leaveTypeOptionText,
-                          {
-                            color:
-                              selectedLeaveType === type.leave_type_id
-                                ? "#fff"
-                                : colors.text,
-                          },
-                        ]}
-                      >
-                        {type.leave_type}
-                      </Text>
-                    </TouchableOpacity>
-                  ))}
+                        setHalfDaySession("");
+                        setReason("");
+                      }
+                    }}
+                  >
+                    <View
+                      style={[
+                        styles.halfDayToggleCircle,
+                        {
+                          backgroundColor: "#fff",
+                          transform: [{ translateX: isHalfDay ? 24 : 0 }],
+                        },
+                      ]}
+                    />
+                  </TouchableOpacity>
                 </View>
 
+                {/* Session Selector - Only show when half-day is enabled */}
+                {isHalfDay && (
+                  <>
+                    <Text style={[styles.inputLabel, { color: colors.text }]}>
+                      Select Session
+                    </Text>
+                    <View style={styles.sessionSelection}>
+                      <TouchableOpacity
+                        style={[
+                          styles.sessionOption,
+                          {
+                            backgroundColor:
+                              halfDaySession === "first_half"
+                                ? colors.primary
+                                : colors.background,
+                            borderColor: colors.border,
+                          },
+                        ]}
+                        onPress={() => setHalfDaySession("first_half")}
+                      >
+                        <Text
+                          style={[
+                            styles.sessionOptionText,
+                            {
+                              color:
+                                halfDaySession === "first_half"
+                                  ? "#fff"
+                                  : colors.text,
+                            },
+                          ]}
+                        >
+                          First Half
+                        </Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        style={[
+                          styles.sessionOption,
+                          {
+                            backgroundColor:
+                              halfDaySession === "second_half"
+                                ? colors.primary
+                                : colors.background,
+                            borderColor: colors.border,
+                          },
+                        ]}
+                        onPress={() => setHalfDaySession("second_half")}
+                      >
+                        <Text
+                          style={[
+                            styles.sessionOptionText,
+                            {
+                              color:
+                                halfDaySession === "second_half"
+                                  ? "#fff"
+                                  : colors.text,
+                            },
+                          ]}
+                        >
+                          Second Half
+                        </Text>
+                      </TouchableOpacity>
+                    </View>
+                  </>
+                )}
+
+                {!isHalfDay && (
+                  <>
+                    <Text style={[styles.inputLabel, { color: colors.text }]}>
+                      Leave Type
+                    </Text>
+                    <View style={styles.leaveTypeSelection}>
+                      {count.map((type) => (
+                        <TouchableOpacity
+                          key={type.leave_type_id}
+                          style={[
+                            styles.leaveTypeOption,
+                            {
+                              backgroundColor:
+                                selectedLeaveType === type.leave_type_id
+                                  ? colors.primary
+                                  : colors.background,
+                              borderColor: colors.border,
+                            },
+                          ]}
+                          onPress={() => {
+                            setSelectedLeaveType(type.leave_type_id);
+                            // Always reset dates and half-day state when leave type changes
+                            setFromDate("");
+                            setToDate("");
+                            setIsHalfDay(false);
+                            setHalfDaySession("");
+
+                            // Show notice for Privilege Leave
+                            if (type.leave_type?.toLowerCase().includes("privilege")) {
+                              setAlertInfo({
+                                visible: true,
+                                type: "success",
+                                title: "Privilege Leave Notice",
+                                message: "Please note: Privilege Leave can only be applied for dates at least 30 days from today.",
+                              });
+                            }
+                          }}
+                        >
+                          <Text
+                            style={[
+                              styles.leaveTypeOptionText,
+                              {
+                                color:
+                                  selectedLeaveType === type.leave_type_id
+                                    ? "#fff"
+                                    : colors.text,
+                              },
+                            ]}
+                          >
+                            {type.leave_type}
+                          </Text>
+                        </TouchableOpacity>
+                      ))}
+                    </View>
+                  </>
+                )}
+
                 <Text style={[styles.inputLabel, { color: colors.text }]}>
-                  From Date
+                  {isHalfDay ? "Leave Date" : "From Date"}
                 </Text>
                 <TouchableOpacity
                   style={[
@@ -883,11 +1069,12 @@ export default function Leave() {
                       flexDirection: "row",
                       alignItems: "center",
                       justifyContent: "space-between",
+                      opacity: isHalfDay || selectedLeaveType ? 1 : 0.5,
                     },
                   ]}
-                  activeOpacity={selectedLeaveType ? 0.8 : 1}
+                  activeOpacity={isHalfDay || selectedLeaveType ? 0.8 : 1}
                   onPress={() => {
-                    if (selectedLeaveType) {
+                    if (isHalfDay || selectedLeaveType) {
                       openDatePicker(setShowFromDatePicker);
                     } else {
                       setAlertInfo({
@@ -903,7 +1090,6 @@ export default function Leave() {
                     style={{
                       color: fromDate ? colors.text : colors.textSecondary,
                       fontSize: 16,
-                      opacity: selectedLeaveType ? 1 : 0.5,
                     }}
                   >
                     {fromDate ? formatDateDDMMYYYY(fromDate) : "DD-MM-YYYY"}
@@ -911,7 +1097,7 @@ export default function Leave() {
                   <Clock
                     size={18}
                     color={colors.primary}
-                    style={{ marginLeft: 8, opacity: selectedLeaveType ? 1 : 0.5 }}
+                    style={{ marginLeft: 8 }}
                   />
                 </TouchableOpacity>
                 {showFromDatePicker && (
@@ -944,8 +1130,12 @@ export default function Leave() {
                               if (event.type === 'set' && selectedDate) {
                                 const selectedDateString = selectedDate.toISOString().split("T")[0];
                                 setFromDate(selectedDateString);
-                                // If toDate is already set and is before the new fromDate, reset toDate
-                                if (toDate && toDate < selectedDateString) {
+
+                                if (isHalfDay) {
+                                  // In half-day mode, always keep From and To dates the same
+                                  setToDate(selectedDateString);
+                                } else if (toDate && toDate < selectedDateString) {
+                                  // In regular mode, reset toDate if it's before fromDate
                                   setToDate("");
                                 }
                               }
@@ -960,7 +1150,7 @@ export default function Leave() {
                               }
                               return minDate;
                             })()}
-                            maximumDate={toDate ? new Date(toDate) : undefined}
+                            maximumDate={!isHalfDay && toDate ? new Date(toDate) : undefined}
                             themeVariant={isDark ? "dark" : "light"}
                           />
                         )}
@@ -969,49 +1159,60 @@ export default function Leave() {
                   </Modal>
                 )}
 
-                <Text style={[styles.inputLabel, { color: colors.text }]}>
-                  To Date
-                </Text>
-                <TouchableOpacity
-                  style={[
-                    styles.input,
-                    styles.datePickerInput,
-                    {
-                      backgroundColor: colors.background,
-                      flexDirection: "row",
-                      alignItems: "center",
-                      justifyContent: "space-between",
-                    },
-                  ]}
-                  activeOpacity={fromDate ? 0.8 : 1}
-                  onPress={() => {
-                    if (fromDate) {
-                      openDatePicker(setShowToDatePicker);
-                    } else {
-                      setAlertInfo({
-                        visible: true,
-                        type: "error",
-                        title: "Selection Required",
-                        message: "Please choose a 'From Date' first.",
-                      });
-                    }
-                  }}
-                >
-                  <Text
-                    style={{
-                      color: toDate ? colors.text : colors.textSecondary,
-                      fontSize: 16,
-                      opacity: fromDate ? 1 : 0.5,
-                    }}
-                  >
-                    {toDate ? formatDateDDMMYYYY(toDate) : "DD-MM-YYYY"}
-                  </Text>
-                  <Clock
-                    size={18}
-                    color={colors.primary}
-                    style={{ marginLeft: 8, opacity: fromDate ? 1 : 0.5 }}
-                  />
-                </TouchableOpacity>
+                {!isHalfDay && (
+                  <>
+                    <Text style={[styles.inputLabel, { color: colors.text }]}>
+                      To Date
+                    </Text>
+                    <TouchableOpacity
+                      style={[
+                        styles.input,
+                        styles.datePickerInput,
+                        {
+                          backgroundColor: colors.background,
+                          flexDirection: "row",
+                          alignItems: "center",
+                          justifyContent: "space-between",
+                          opacity: !fromDate ? 0.5 : 1,
+                        },
+                      ]}
+                      activeOpacity={fromDate ? 0.8 : 1}
+                      onPress={() => {
+                        if (!selectedLeaveType) {
+                          setAlertInfo({
+                            visible: true,
+                            type: "error",
+                            title: "Selection Required",
+                            message: "Please choose a 'Leave Type' first.",
+                          });
+                        } else if (!fromDate) {
+                          setAlertInfo({
+                            visible: true,
+                            type: "error",
+                            title: "Selection Required",
+                            message: "Please choose a 'From Date' first.",
+                          });
+                        } else {
+                          openDatePicker(setShowToDatePicker);
+                        }
+                      }}
+                    >
+                      <Text
+                        style={{
+                          color: toDate ? colors.text : colors.textSecondary,
+                          fontSize: 16,
+                        }}
+                      >
+                        {toDate ? formatDateDDMMYYYY(toDate) : "DD-MM-YYYY"}
+                      </Text>
+                      <Clock
+                        size={18}
+                        color={colors.primary}
+                        style={{ marginLeft: 8 }}
+                      />
+                    </TouchableOpacity>
+                  </>
+                )}
                 {showToDatePicker && (
                   <Modal
                     transparent
@@ -1394,5 +1595,58 @@ const styles = StyleSheet.create({
     color: "#fff",
     fontSize: 16,
     fontWeight: "bold",
+  },
+  halfDayContainer: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: 20,
+    marginTop: 10,
+    paddingRight: 10,
+  },
+  halfDayToggle: {
+    width: 50,
+    height: 26,
+    borderRadius: 13,
+    padding: 2,
+    borderWidth: 1,
+  },
+  halfDayToggleCircle: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.2,
+    shadowRadius: 1.41,
+    elevation: 2,
+  },
+  sessionSelection: {
+    flexDirection: "row",
+    gap: 12,
+    marginBottom: 20,
+  },
+  sessionOption: {
+    flex: 1,
+    paddingVertical: 12,
+    borderRadius: 10,
+    borderWidth: 1,
+    alignItems: "center",
+  },
+  sessionOptionText: {
+    fontSize: 14,
+    fontWeight: "600",
+  },
+  halfDayBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 6,
+    alignSelf: "flex-start",
+    marginBottom: 4,
+  },
+  halfDayBadgeText: {
+    fontSize: 11,
+    fontWeight: "700",
+    textTransform: "uppercase",
   },
 });

@@ -3,6 +3,7 @@ import CustomAlert from "@/components/alert/IndexAlert";
 import AttendanceStats from "@/components/attendance-stats";
 import { useAuth } from "@/context/auth-context";
 import { useTheme } from "@/context/theme-context";
+import { StatusBar } from "expo-status-bar";
 
 
 
@@ -31,6 +32,7 @@ import {
 } from "@/components/home/utils";
 import { useTabsLoading } from "@/context/TabsLoadingContext";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { useIsFocused } from "@react-navigation/native";
 import { LinearGradient } from "expo-linear-gradient";
 import * as Location from "expo-location";
 import React, { useEffect, useRef, useState } from "react";
@@ -108,6 +110,7 @@ async function getCurrentDayActiveAttendance(
 
 export default function Home() {
   const { colors, isDark } = useTheme();
+  const isFocused = useIsFocused();
 
   const { user, logout, isAuthInitializing } = useAuth();
   const { width } = Dimensions.get("window");
@@ -940,6 +943,7 @@ export default function Home() {
 
   return (
     <>
+      {isFocused && <StatusBar style="dark" />}
       <BirthdayAlert
         visible={showBirthday}
         onClose={() => setShowBirthday(false)}

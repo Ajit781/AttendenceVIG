@@ -243,7 +243,9 @@ export async function saveEmpLeaveRequest(
   leave_type_id: number,
   fromDate: string,
   toDate: string,
-  leave_reason: string
+  leave_reason: string,
+  isHalfDay: boolean,
+  halfDaySession: number
 ) {
   const url = `${apiUrlUser}/saveEmpLeaveRequest`;
   try {
@@ -256,12 +258,11 @@ export async function saveEmpLeaveRequest(
       leave_from_date: fromDate,
       leave_to_date: toDate,
       leave_reason: leave_reason,
+      is_half_day: isHalfDay ? 1 : 0,
+      half_day_session: halfDaySession, // Expecting 1 for First Half, 2 for Second Half, 0 otherwise
     })
 
-
     console.log("saveEmpLeaveRequest raw:", raw);
-
-
 
     const response = await fetch(url, {
       method: "POST",
@@ -290,6 +291,8 @@ export async function saveEmpLeaveRequest(
     throw error;
   }
 }
+
+
 
 export async function leaveCount(emp_id: string) {
   const url = `${apiUrlUser}/getEmployeeLeaveSummary`;
