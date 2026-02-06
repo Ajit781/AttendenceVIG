@@ -84,13 +84,24 @@ export default function Profile() {
     const fetchProfileImage = async () => {
       setImageLoading(true);
 
+      console.log("user", user);
+
       if (user?.employee_image) {
-        // If it's already a local URI or full URL, use it
+        const isLikelyBase64 = user.employee_image.length > 200 && /^[a-zA-Z0-9+/=]+$/.test(user.employee_image.replace(/[\r\n\t ]/g, ''));
+
+        // If it's already a local URI, full URL, or raw base64 string, use it
         if (user.employee_image.startsWith('file:') ||
           user.employee_image.startsWith('content:') ||
           user.employee_image.startsWith('http') ||
-          user.employee_image.startsWith('data:')) {
-          setProfileImageBase64(user.employee_image);
+          user.employee_image.startsWith('data:') ||
+          isLikelyBase64) {
+
+          let imageSrc = user.employee_image;
+          if (isLikelyBase64 && !user.employee_image.startsWith('data:')) {
+            imageSrc = `data:image/jpeg;base64,${user.employee_image}`;
+          }
+
+          setProfileImageBase64(imageSrc);
           setImageLoading(false);
           return;
         }
@@ -103,11 +114,29 @@ export default function Profile() {
               : `data:image/jpeg;base64,${base64Data.data}`;
             setProfileImageBase64(imageSrc);
           } else {
+            // API returned successfully but no data - silently handle
             setProfileImageBase64(null);
           }
-        } catch (error) {
+        } catch (error: any) {
           console.error("Failed to fetch base64 image:", error);
           setProfileImageBase64(null);
+
+          // Only show alert for actual network/API errors, not missing data
+          if (error?.message && (
+            error.message.toLowerCase().includes('network') ||
+            error.message.toLowerCase().includes('fetch') ||
+            error.message.toLowerCase().includes('timeout') ||
+            error.message.toLowerCase().includes('connection')
+          )) {
+            setAlertInfo({
+              visible: true,
+              type: "info",
+              title: "Photo Unavailable",
+              message: "We couldn't load your profile photo at this time.",
+              onConfirm: () => setAlertInfo((a: any) => ({ ...a, visible: false })),
+              onCancel: undefined,
+            });
+          }
         } finally {
           setImageLoading(false);
         }
@@ -136,9 +165,9 @@ export default function Profile() {
         setAlertInfo({
           visible: true,
           type: "error",
-          title: "Permission Denied",
+          title: "Media Access Required",
           message:
-            "We need access to your media library to set a profile photo.",
+            "Please grant access to your media library to update your profile photo.",
           onConfirm: () => setAlertInfo((a: any) => ({ ...a, visible: false })),
           onCancel: undefined,
         });
@@ -152,14 +181,22 @@ export default function Profile() {
         aspect: [1, 1],
       });
 
+      console.log("result", result);
+
       if (!result.canceled && result.assets && result.assets.length > 0) {
         setImageLoading(true);
         const uri = result.assets[0].uri;
+
+        console.log("uri", uri);
 
         if (user?.employee_id) {
           const status = user.employee_image ? 2 : 1;
           await uploadProfileImage(user.employee_id, uri, status);
         }
+
+        console.log("user", user);
+
+
 
         if (user?.user_id) {
           await fetchAndSetFullUserDetails(user.user_id);
@@ -170,8 +207,8 @@ export default function Profile() {
       setAlertInfo({
         visible: true,
         type: "error",
-        title: "Image Selection Error",
-        message: error.message || "An error occurred while selecting the image.",
+        title: "Photo Selection Failed",
+        message: "Unable to select the image. Please try again or choose a different photo.",
         onConfirm: () => setAlertInfo((a: any) => ({ ...a, visible: false })),
         onCancel: undefined,
       });
@@ -195,7 +232,7 @@ export default function Profile() {
         visible: true,
         type: "success",
         title: "Success",
-        message: "Profile photo removed successfully",
+        message: "Profile photo removed successfully.",
         onConfirm: () => setAlertInfo((a: any) => ({ ...a, visible: false })),
       });
     } catch (error: any) {
@@ -203,8 +240,8 @@ export default function Profile() {
       setAlertInfo({
         visible: true,
         type: "error",
-        title: "Error",
-        message: error.message || "Failed to remove profile photo",
+        title: "Action Failed",
+        message: "We encountered an issue removing your profile photo. Please try again.",
         onConfirm: () => setAlertInfo((a: any) => ({ ...a, visible: false })),
       });
     } finally {
@@ -249,8 +286,8 @@ export default function Profile() {
       setAlertInfo({
         visible: true,
         type: "error",
-        title: "Failed",
-        message: "Failed to load user data",
+        title: "Request Failed",
+        message: "We couldn't load your profile details at this time. Please check your connection.",
         onConfirm: () => setAlertInfo((a: any) => ({ ...a, visible: false })),
         onCancel: undefined,
       });
@@ -316,8 +353,8 @@ export default function Profile() {
           setAlertInfo({
             visible: true,
             type: "error",
-            title: "Something Went Wrong",
-            message: "There was an error logging out. Please try again.",
+            title: "Application Error",
+            message: "An error occurred during logout. Please try again or check your connection.",
             onConfirm: () =>
               setAlertInfo((a: any) => ({ ...a, visible: false })),
             onCancel: undefined,
@@ -386,7 +423,7 @@ export default function Profile() {
 
   return (
     <>
-      {isFocused && <StatusBar style="light" backgroundColor={colors.primary} />}
+      {isFocused && <StatusBar style="light" backgroundColor={colors.backgroundGradient[0]} />}
       {alertInfo.visible && (
         <CustomAlert
           type={alertInfo.type}
@@ -411,7 +448,7 @@ export default function Profile() {
         <ScrollView style={styles.scrollView}>
           {/* Header with Gradient */}
           <LinearGradient
-            colors={[colors.primary, colors.primaryLight]}
+            colors={colors.backgroundGradient}
             style={styles.headerGradient}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 1 }}
@@ -425,9 +462,9 @@ export default function Profile() {
                     <Image
                       source={{ uri: profileImageBase64 }}
                       style={{
-                        width: 96,
-                        height: 96,
-                        borderRadius: 48,
+                        width: 120,
+                        height: 120,
+                        borderRadius: 60,
                         resizeMode: "cover",
                       }}
                     />
@@ -435,7 +472,7 @@ export default function Profile() {
                     <Text
                       style={[
                         styles.name,
-                        { fontSize: 54, fontWeight: "bold" },
+                        { fontSize: 48, fontWeight: "bold" },
                       ]}
                     >
                       {getFirstLetterCapital(user?.user_full_name) || "U"}
@@ -448,7 +485,7 @@ export default function Profile() {
                   activeOpacity={0.8}
                   accessibilityLabel="Change profile image"
                 >
-                  <Camera size={16} color="white" />
+                  <Camera size={18} color="#1E88E5" />
                 </TouchableOpacity>
               </View>
               <Text style={styles.name}>
@@ -775,13 +812,14 @@ const styles = StyleSheet.create({
   },
   loadingText: {
     fontSize: 16,
-    fontWeight: "500",
+    fontWeight: "600",
+    marginTop: 12,
   },
   headerGradient: {
-    paddingHorizontal: 24,
-    paddingTop: 20,
+    paddingHorizontal: 20,
+    paddingTop: 48,
     paddingBottom: 40,
-    marginBottom: 20,
+    marginBottom: -20,
   },
   header: {
     alignItems: "center",
@@ -791,51 +829,71 @@ const styles = StyleSheet.create({
     marginBottom: 20,
   },
   profileImageCircle: {
-    width: 100,
-    height: 100,
-    borderRadius: 50,
-    backgroundColor: "rgba(255,255,255,0.2)",
+    width: 120,
+    height: 120,
+    borderRadius: 60,
+    backgroundColor: "rgba(255,255,255,0.15)",
     justifyContent: "center",
     alignItems: "center",
-    borderWidth: 3,
+    borderWidth: 4,
     borderColor: "rgba(255,255,255,0.3)",
     overflow: "hidden",
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.25,
+    shadowRadius: 12,
+    elevation: 8,
   },
   editButton: {
     position: "absolute",
-    bottom: 0,
-    right: 0,
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: "rgba(255,255,255,0.2)",
+    bottom: 2,
+    right: 2,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: "rgba(255,255,255,0.95)",
     justifyContent: "center",
     alignItems: "center",
-    borderWidth: 2,
-    borderColor: "rgba(255,255,255,0.3)",
+    borderWidth: 3,
+    borderColor: "rgba(255,255,255,0.4)",
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.2,
+    shadowRadius: 6,
+    elevation: 5,
   },
   versionContainer: {
     position: "absolute",
-    top: 20,
-    right: 24,
+    top: 48,
+    right: 20,
+    backgroundColor: "rgba(255,255,255,0.18)",
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.25)",
   },
   versionText: {
-    fontSize: 12,
-    fontWeight: "500",
-    color: "rgba(255,255,255,0.8)",
+    fontSize: 11,
+    fontWeight: "700",
+    color: "rgba(255,255,255,0.95)",
+    letterSpacing: 0.5,
   },
   name: {
-    fontSize: 26,
-    fontWeight: "bold",
+    fontSize: 24,
+    fontWeight: "700",
     marginBottom: 6,
     color: "#FFFFFF",
     textAlign: "center",
+    letterSpacing: 0.3,
   },
   jobTitle: {
-    fontSize: 16,
-    marginBottom: 20,
-    color: "rgba(255,255,255,0.8)",
+    fontSize: 15,
+    fontWeight: "500",
+    marginBottom: 16,
+    color: "rgba(255,255,255,0.9)",
     textAlign: "center",
+    letterSpacing: 0.2,
   },
   badgeContainer: {
     flexDirection: "row",
@@ -845,16 +903,17 @@ const styles = StyleSheet.create({
   },
   badge: {
     backgroundColor: "rgba(255,255,255,0.2)",
-    paddingHorizontal: 12,
+    paddingHorizontal: 14,
     paddingVertical: 6,
     borderRadius: 16,
     borderWidth: 1,
     borderColor: "rgba(255,255,255,0.3)",
   },
   badgeText: {
-    fontSize: 12,
+    fontSize: 13,
     fontWeight: "600",
     color: "#FFFFFF",
+    letterSpacing: 0.3,
   },
   section: {
     marginHorizontal: 16,
@@ -862,27 +921,29 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     overflow: "hidden",
     shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.08,
     shadowRadius: 8,
     elevation: 3,
   },
   sectionHeader: {
     padding: 20,
+    paddingBottom: 12,
     borderBottomWidth: 1,
-    borderBottomColor: "rgba(0,0,0,0.05)",
+    borderBottomColor: "rgba(0,0,0,0.06)",
   },
   sectionTitle: {
     fontSize: 18,
     fontWeight: "700",
+    letterSpacing: 0.2,
   },
   infoRow: {
     flexDirection: "row",
     alignItems: "center",
-    paddingVertical: 16,
+    paddingVertical: 14,
     paddingHorizontal: 20,
     borderBottomWidth: 1,
-    borderBottomColor: "rgba(0,0,0,0.03)",
+    borderBottomColor: "rgba(0,0,0,0.04)",
   },
   iconContainer: {
     width: 40,
@@ -890,31 +951,31 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     justifyContent: "center",
     alignItems: "center",
-    marginRight: 16,
+    marginRight: 14,
   },
   infoContent: {
     flex: 1,
   },
   infoLabel: {
-    fontSize: 12,
-    fontWeight: "600",
-    marginBottom: 2,
+    fontSize: 11,
+    fontWeight: "700",
+    marginBottom: 4,
     textTransform: "uppercase",
-    letterSpacing: 0.5,
+    letterSpacing: 0.8,
+    opacity: 0.65,
   },
   infoValue: {
-    fontSize: 16,
-    fontWeight: "500",
-    lineHeight: 22,
+    fontSize: 15,
+    fontWeight: "600",
+    lineHeight: 20,
+    letterSpacing: 0.1,
   },
   settingRow: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    paddingVertical: 16,
+    paddingVertical: 14,
     paddingHorizontal: 20,
-    borderBottomWidth: 1,
-    borderBottomColor: "rgba(0,0,0,0.03)",
   },
   settingLeft: {
     flexDirection: "row",
@@ -922,13 +983,16 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   settingLabel: {
-    fontSize: 16,
-    fontWeight: "600",
-    marginBottom: 2,
+    fontSize: 15,
+    fontWeight: "700",
+    marginBottom: 3,
+    letterSpacing: 0.1,
   },
   settingDescription: {
     fontSize: 13,
     lineHeight: 18,
+    opacity: 0.7,
+    letterSpacing: 0.1,
   },
   logoutButton: {
     flexDirection: "row",
@@ -937,19 +1001,19 @@ const styles = StyleSheet.create({
     marginHorizontal: 16,
     marginBottom: 32,
     marginTop: 8,
-    padding: 18,
+    padding: 16,
     borderRadius: 16,
     shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.15,
     shadowRadius: 8,
-    elevation: 3,
+    elevation: 4,
   },
   logoutButtonText: {
     color: "white",
     fontSize: 16,
     fontWeight: "700",
-    marginLeft: 8,
-    letterSpacing: 0.5,
+    marginLeft: 10,
+    letterSpacing: 0.3,
   },
 });

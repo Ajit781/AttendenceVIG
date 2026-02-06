@@ -1,4 +1,4 @@
-import { authenticateUser, getUserDetailsByUserID } from '@/api';
+import { authenticateUser, clearAuthToken, getUserDetailsByUserID } from '@/api';
 import { useTabsLoading } from '@/context/TabsLoadingContext';
 import { registerPushToken } from '@/utils/RegisterPushToken';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -21,7 +21,7 @@ type User = {
 
 type AuthContextType = {
   user: User | null;
-  login: (email: string, password: string) => Promise<boolean>;
+  login: (email: string, password: string) => Promise<{ success: boolean; message?: string }>;
   logout: () => void;
   isAuthInitializing: boolean;
   setReloadUser: (reload: boolean) => void;
@@ -68,23 +68,26 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           const storedUser: User = JSON.parse(userDataString);
           setUser(storedUser);
 
+          // Non-blocking transition to allow Home screen structure to render
+          setIsAuthInitializing(false);
+
           if (storedUser?.user_id) {
-            await fetchAndSetFullUserDetails(storedUser.user_id);
-            // Sync push token on app start if user exists
+            // Fetch full details in the background
+            fetchAndSetFullUserDetails(storedUser.user_id);
             if (storedUser.employee_id) {
               registerPushToken(storedUser.employee_id);
             }
           } else {
-            console.warn("Stored user data missing user_id. Cannot fetch full details.");
             setUser(null);
+            setIsAuthInitializing(false);
           }
         } else {
           setUser(null);
+          setIsAuthInitializing(false);
         }
       } catch (error) {
-        console.error('Error during initial auth check or detail load:', error);
+        console.error('Error during initial auth check:', error);
         setUser(null);
-      } finally {
         setIsAuthInitializing(false);
       }
     };
@@ -102,10 +105,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }, [reloadUser, user?.user_id, isAuthInitializing, isLoggingOut]);
 
-  const login = async (email: string, password: string): Promise<boolean> => {
-    setIsAuthInitializing(true);
+  const login = async (email: string, password: string): Promise<{ success: boolean, message?: string }> => {
     setTabsContentReady(false);
-    let loginSuccessful = false;
     try {
       const response = await authenticateUser(email, password);
 
@@ -114,7 +115,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
         if (!authData.user_id) {
           console.error("Authentication response is missing user_id.");
-          return false;
+          return { success: false, message: "Authentication response is missing user identity." };
         }
 
         await AsyncStorage.setItem('user', JSON.stringify(authData));
@@ -127,14 +128,26 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           registerPushToken(authData.employee_id);
         }
 
-        loginSuccessful = true;
+        return { success: true };
       }
-      return loginSuccessful;
-    } catch (error) {
-      console.error('Login error:', error);
-      return false;
+      return { success: false, message: response?.message || "Invalid response from server." };
+    } catch (error: any) {
+      console.log('Login error details:', error);
+      let errorMessage = "The employee ID or password you entered is incorrect. Please try again.";
+
+      const errorStr = (error?.message || String(error)).toLowerCase();
+
+      if (errorStr.includes('401') || errorStr.includes('invalid')) {
+        errorMessage = "The employee ID or password you entered is incorrect. Please try again.";
+      } else if (errorStr.includes('403')) {
+        errorMessage = "Access denied. Please contact your administrator.";
+      } else if (errorStr.includes('network request failed') || errorStr.includes('failed to fetch')) {
+        errorMessage = "Connection error. Please check your internet and try again.";
+      }
+
+      return { success: false, message: errorMessage };
     } finally {
-      setIsAuthInitializing(false);
+      // isAuthInitializing is intentionally not set here to avoid global loading overlay during login
     }
   };
 
@@ -161,6 +174,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (sessionKeys.length > 0) {
         await AsyncStorage.multiRemove(sessionKeys);
       }
+
+      await clearAuthToken();
 
       setUser(null);
       router.replace('/(auth)');

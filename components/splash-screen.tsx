@@ -1,131 +1,125 @@
 import React, { useEffect, useRef } from 'react';
-import { View, Text, StyleSheet, Animated, Dimensions } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
-import { Building2, Clock, Users } from 'lucide-react-native';
+import { Animated, Dimensions, Image, StyleSheet, Text, View } from 'react-native';
 
 const { width, height } = Dimensions.get('window');
 
 export default function SplashScreen() {
-  const logoScale = useRef(new Animated.Value(0)).current;
-  const logoOpacity = useRef(new Animated.Value(0)).current;
-  const textOpacity = useRef(new Animated.Value(0)).current;
-  const iconPositions = useRef([
-    new Animated.Value(-100),
-    new Animated.Value(-100),
-    new Animated.Value(-100),
-  ]).current;
+  const fadeAnim = useRef(new Animated.Value(0)).current;
+  const scaleAnim = useRef(new Animated.Value(0.8)).current;
+  const slideAnim = useRef(new Animated.Value(50)).current;
+  const pulseAnim = useRef(new Animated.Value(1)).current;
 
   useEffect(() => {
-    // Start logo animation
+    // Logo entrance animation
     Animated.parallel([
-      Animated.spring(logoScale, {
+      Animated.timing(fadeAnim, {
         toValue: 1,
-        tension: 100,
-        friction: 8,
+        duration: 1000,
         useNativeDriver: true,
       }),
-      Animated.timing(logoOpacity, {
+      Animated.spring(scaleAnim, {
         toValue: 1,
-        duration: 800,
+        tension: 50,
+        friction: 7,
         useNativeDriver: true,
       }),
     ]).start();
 
-    // Animate text after logo
+    // Text slide up animation
     setTimeout(() => {
-      Animated.timing(textOpacity, {
-        toValue: 1,
-        duration: 600,
+      Animated.timing(slideAnim, {
+        toValue: 0,
+        duration: 800,
         useNativeDriver: true,
       }).start();
-    }, 400);
+    }, 500);
 
-    // Animate floating icons
-    setTimeout(() => {
-      iconPositions.forEach((position, index) => {
-        Animated.timing(position, {
-          toValue: 0,
-          duration: 800,
-          delay: index * 200,
+    // Subtle pulse animation for logo
+    Animated.loop(
+      Animated.sequence([
+        Animated.timing(pulseAnim, {
+          toValue: 1.05,
+          duration: 2000,
           useNativeDriver: true,
-        }).start();
-      });
-    }, 800);
+        }),
+        Animated.timing(pulseAnim, {
+          toValue: 1,
+          duration: 2000,
+          useNativeDriver: true,
+        }),
+      ])
+    ).start();
   }, []);
 
   return (
     <View style={styles.container}>
-      <LinearGradient
-        colors={['#6366F1', '#8B5CF6', '#EC4899']}
-        style={styles.gradient}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
-      >
-        {/* Floating Icons */}
-        <Animated.View
-          style={[
-            styles.floatingIcon,
-            styles.icon1,
-            { transform: [{ translateX: iconPositions[0] }] },
-          ]}
-        >
-          <Building2 size={32} color="rgba(255,255,255,0.3)" />
-        </Animated.View>
-        
-        <Animated.View
-          style={[
-            styles.floatingIcon,
-            styles.icon2,
-            { transform: [{ translateY: iconPositions[1] }] },
-          ]}
-        >
-          <Clock size={28} color="rgba(255,255,255,0.3)" />
-        </Animated.View>
-        
-        <Animated.View
-          style={[
-            styles.floatingIcon,
-            styles.icon3,
-            { transform: [{ translateX: iconPositions[2] }] },
-          ]}
-        >
-          <Users size={30} color="rgba(255,255,255,0.3)" />
-        </Animated.View>
+      {/* Background with subtle gradient */}
+      <View style={styles.backgroundTop} />
+      <View style={styles.backgroundBottom} />
 
-        {/* Main Content */}
-        <View style={styles.content}>
-          <Animated.View
-            style={[
-              styles.logoContainer,
-              {
-                opacity: logoOpacity,
-                transform: [{ scale: logoScale }],
-              },
-            ]}
-          >
-            <View style={styles.logo}>
-              <Clock size={60} color="#FFFFFF" />
+      {/* Main Content */}
+      <View style={styles.content}>
+        {/* Logo Container */}
+        <Animated.View
+          style={[
+            styles.logoContainer,
+            {
+              opacity: fadeAnim,
+              transform: [
+                { scale: Animated.multiply(scaleAnim, pulseAnim) }
+              ],
+            },
+          ]}
+        >
+          <View style={styles.logoWrapper}>
+            <View style={styles.logoCircle}>
+              <Image
+                source={require('@/assets/images/company_logo.jpg')}
+                style={styles.companyLogo}
+                resizeMode="contain"
+              />
             </View>
-          </Animated.View>
+            {/* Decorative rings */}
+            <View style={styles.ringOuter} />
+            <View style={styles.ringInner} />
+          </View>
+        </Animated.View>
 
-          <Animated.View style={[styles.textContainer, { opacity: textOpacity }]}>
-            <Text style={styles.title}>AttendanceManager</Text>
-            <Text style={styles.subtitle}>Smart Workforce Management</Text>
-            
-            <View style={styles.loadingContainer}>
-              <View style={styles.loadingBar}>
-                <Animated.View style={styles.loadingProgress} />
-              </View>
-              <Text style={styles.loadingText}>Loading...</Text>
-            </View>
-          </Animated.View>
-        </View>
+        {/* App Name and Tagline */}
+        <Animated.View
+          style={[
+            styles.textContainer,
+            {
+              opacity: fadeAnim,
+              transform: [{ translateY: slideAnim }],
+            },
+          ]}
+        >
+          <Text style={styles.appName}>Attendance Manager</Text>
+          <View style={styles.divider} />
+          <Text style={styles.tagline}>Smart Workforce Management</Text>
+        </Animated.View>
 
-        {/* Version */}
-        <View style={styles.footer}>
-          <Text style={styles.version}>Version 1.0.0</Text>
-        </View>
-      </LinearGradient>
+        {/* Loading Indicator */}
+        <Animated.View
+          style={[
+            styles.loadingContainer,
+            { opacity: fadeAnim },
+          ]}
+        >
+          <View style={styles.loadingDots}>
+            <View style={[styles.dot, styles.dot1]} />
+            <View style={[styles.dot, styles.dot2]} />
+            <View style={[styles.dot, styles.dot3]} />
+          </View>
+        </Animated.View>
+      </View>
+
+      {/* Footer */}
+      <Animated.View style={[styles.footer, { opacity: fadeAnim }]}>
+        <Text style={styles.poweredBy}>Powered by Vyoma Innovus Global</Text>
+        <Text style={styles.version}>v1.0.0</Text>
+      </Animated.View>
     </View>
   );
 }
@@ -133,85 +127,148 @@ export default function SplashScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
+    backgroundColor: '#F8FAFC',
   },
-  gradient: {
+  backgroundTop: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: height * 0.4,
+    backgroundColor: '#1E88E5',
+    opacity: 0.05,
+    borderBottomLeftRadius: 100,
+    borderBottomRightRadius: 100,
+  },
+  backgroundBottom: {
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    right: 0,
+    height: height * 0.3,
+    backgroundColor: '#42A5F5',
+    opacity: 0.03,
+    borderTopLeftRadius: 100,
+    borderTopRightRadius: 100,
+  },
+  content: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-  },
-  floatingIcon: {
-    position: 'absolute',
-  },
-  icon1: {
-    top: height * 0.15,
-    left: width * 0.1,
-  },
-  icon2: {
-    top: height * 0.2,
-    right: width * 0.15,
-  },
-  icon3: {
-    bottom: height * 0.25,
-    right: width * 0.1,
-  },
-  content: {
-    alignItems: 'center',
+    paddingHorizontal: 40,
   },
   logoContainer: {
-    marginBottom: 40,
+    marginBottom: 50,
   },
-  logo: {
-    width: 120,
-    height: 120,
-    borderRadius: 60,
-    backgroundColor: 'rgba(255,255,255,0.2)',
+  logoWrapper: {
+    position: 'relative',
     justifyContent: 'center',
     alignItems: 'center',
+  },
+  logoCircle: {
+    width: 160,
+    height: 160,
+    borderRadius: 80,
+    backgroundColor: '#FFFFFF',
+    justifyContent: 'center',
+    alignItems: 'center',
+    shadowColor: '#1E88E5',
+    shadowOffset: { width: 0, height: 15 },
+    shadowOpacity: 0.25,
+    shadowRadius: 30,
+    elevation: 20,
+    overflow: 'hidden',
+    borderWidth: 4,
+    borderColor: '#FFFFFF',
+    padding: 15,
+  },
+  companyLogo: {
+    width: '100%',
+    height: '100%',
+  },
+  ringOuter: {
+    position: 'absolute',
+    width: 190,
+    height: 190,
+    borderRadius: 95,
     borderWidth: 2,
-    borderColor: 'rgba(255,255,255,0.3)',
+    borderColor: '#1E88E5',
+    opacity: 0.2,
+  },
+  ringInner: {
+    position: 'absolute',
+    width: 210,
+    height: 210,
+    borderRadius: 105,
+    borderWidth: 1,
+    borderColor: '#42A5F5',
+    opacity: 0.1,
   },
   textContainer: {
     alignItems: 'center',
+    marginBottom: 60,
   },
-  title: {
-    fontSize: 32,
-    fontWeight: 'bold',
-    color: '#FFFFFF',
-    marginBottom: 8,
+  appName: {
+    fontSize: 36,
+    fontWeight: '800',
+    color: '#1E293B',
+    marginBottom: 16,
     textAlign: 'center',
+    letterSpacing: -0.5,
   },
-  subtitle: {
-    fontSize: 16,
-    color: 'rgba(255,255,255,0.8)',
-    marginBottom: 50,
-    textAlign: 'center',
-  },
-  loadingContainer: {
-    alignItems: 'center',
-  },
-  loadingBar: {
-    width: 200,
+  divider: {
+    width: 60,
     height: 4,
-    backgroundColor: 'rgba(255,255,255,0.3)',
+    backgroundColor: '#1E88E5',
     borderRadius: 2,
-    overflow: 'hidden',
     marginBottom: 16,
   },
-  loadingProgress: {
-    height: '100%',
-    backgroundColor: '#FFFFFF',
-    width: '60%',
+  tagline: {
+    fontSize: 16,
+    color: '#64748B',
+    textAlign: 'center',
+    fontWeight: '500',
+    letterSpacing: 0.5,
   },
-  loadingText: {
-    color: 'rgba(255,255,255,0.8)',
-    fontSize: 14,
+  loadingContainer: {
+    marginTop: 20,
+  },
+  loadingDots: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  dot: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    backgroundColor: '#1E88E5',
+  },
+  dot1: {
+    opacity: 0.4,
+  },
+  dot2: {
+    opacity: 0.7,
+  },
+  dot3: {
+    opacity: 1,
   },
   footer: {
     position: 'absolute',
-    bottom: 50,
+    bottom: 40,
+    left: 0,
+    right: 0,
+    alignItems: 'center',
+  },
+  poweredBy: {
+    fontSize: 12,
+    color: '#94A3B8',
+    marginBottom: 4,
+    fontWeight: '500',
   },
   version: {
-    color: 'rgba(255,255,255,0.6)',
-    fontSize: 12,
+    fontSize: 11,
+    color: '#CBD5E1',
+    fontWeight: '400',
   },
 });

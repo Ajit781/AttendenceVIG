@@ -1,5 +1,5 @@
 // src/tabs/utils/TabsLoadingContext.tsx
-import React, { createContext, useContext, useState, ReactNode } from 'react';
+import React, { createContext, ReactNode, useContext, useState } from 'react';
 
 type TabsLoadingContextType = {
   isTabsContentReady: boolean;

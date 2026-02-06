@@ -1,7 +1,7 @@
 import { useTheme } from "@/context/theme-context";
 import { Bell, CheckCircle2, Gift, Info } from "lucide-react-native";
 import React from "react";
-import { FlatList, Modal, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { Modal, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 interface NotificationModalProps {
@@ -93,19 +93,13 @@ export const NotificationModal: React.FC<NotificationModalProps> = ({ visible, o
             </TouchableOpacity>
           </View>
 
-          <FlatList
-            data={MOCK_NOTIFICATIONS}
-            keyExtractor={(item) => item.id}
-            renderItem={renderItem}
-            contentContainerStyle={styles.listPadding}
-            showsVerticalScrollIndicator={false}
-            ListEmptyComponent={
-              <View style={styles.emptyContainer}>
-                <Bell size={48} color={colors.textSecondary} opacity={0.3} />
-                <Text style={[styles.emptyText, { color: colors.textSecondary }]}>No new notifications</Text>
-              </View>
-            }
-          />
+          <View style={styles.comingSoonContainer}>
+            <Bell size={64} color={colors.textSecondary} opacity={0.3} />
+            <Text style={[styles.comingSoonTitle, { color: colors.text }]}>Coming Soon</Text>
+            <Text style={[styles.comingSoonText, { color: colors.textSecondary }]}>
+              Notifications will be available here soon
+            </Text>
+          </View>
         </SafeAreaView>
       </View>
     </Modal>
@@ -220,6 +214,24 @@ const styles = StyleSheet.create({
     marginTop: 16,
     fontSize: 16,
     fontWeight: "600",
+  },
+  comingSoonContainer: {
+    flex: 1,
+    justifyContent: "center",
+    alignItems: "center",
+    paddingVertical: 80,
+  },
+  comingSoonTitle: {
+    marginTop: 24,
+    fontSize: 24,
+    fontWeight: "700",
+    letterSpacing: -0.5,
+  },
+  comingSoonText: {
+    marginTop: 8,
+    fontSize: 15,
+    fontWeight: "500",
+    textAlign: "center",
   },
 });
 

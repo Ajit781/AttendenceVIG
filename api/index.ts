@@ -1,36 +1,82 @@
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import * as FileSystem from 'expo-file-system/legacy';
 
+// Utility to encode string to base64 for Basic Auth
+const base64Encode = (str: string) => {
+  const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=';
+  let output = '';
+  for (let block = 0, charCode, i = 0, map = chars;
+    str.charAt(i | 0) || (map = '=', i % 1);
+    output += map.charAt(63 & block >> 8 - i % 1 * 8)) {
+    charCode = str.charCodeAt(i += 3 / 4);
+    if (charCode > 0xFF) {
+      throw new Error("'base64Encode' failed: The string to be encoded contains characters outside of the Latin1 range.");
+    }
+    block = block << 8 | charCode;
+  }
+  return output;
+};
 
-const authCredentials = "Basic dGVzdDAwMDE6YWRtaW5AMTIz";
 const apiUrlAuth = "http://115.187.62.16:8005/VYOMAUMSRestAPI/api/auth";
 const apiUrlUser = "http://115.187.62.16:8005/VYOMAUMSRestAPI/api/user";
 const apiUrlAdmin = "http://115.187.62.16:8005/VYOMAUMSRestAPI/api/admin";
 
-// const apiUrlAuth = "https://vigpl.com/VYOMAUMSRestAPI/api/auth";
-// const apiUrlUser = "https://vigpl.com/VYOMAUMSRestAPI/api/user";
-// const apiUrlAdmin = "https://vigpl.com/VYOMAUMSRestAPI/api/admin";
+// In-memory cache for the token to avoid excessive AsyncStorage reads
+let cachedToken: string | null = null;
 
+export async function generateToken(username?: string, password?: string) {
+  // If credentials are provided, we are generating a NEW token (usually during login)
+  if (username && password) {
+    const credentials = `${username}:${password}`;
+    const encodedCredentials = base64Encode(credentials);
+    const authHeader = `Basic ${encodedCredentials}`;
 
-export async function generateToken() {
-  console.log(apiUrlAuth);
-  const url = `${apiUrlAuth}/generateToken`;
-  try {
-    const response = await fetch(url, {
-      method: "POST",
-      headers: {
-        Authorization: authCredentials,
-      },
-    });
+    const url = `${apiUrlAuth}/generateToken`;
+    try {
+      const response = await fetch(url, {
+        method: "POST",
+        headers: {
+          Authorization: authHeader,
+        },
+      });
 
-    if (!response.ok) {
-      throw new Error(`HTTP error! status: ${response.status}`);
+      if (!response.ok) {
+        if (response.status === 401) {
+          throw new Error("Invalid username or password");
+        }
+        throw new Error(`HTTP error! status: ${response.status}`);
+      }
+
+      const data = await response.json();
+      const token = data?.data?.access_token;
+
+      if (token) {
+        cachedToken = token;
+        await AsyncStorage.setItem("auth_token", token);
+      }
+      return token;
+    } catch (error) {
+      console.log("Error generating token:", error);
+      throw error;
     }
-
-    const data = await response.json();
-    return data?.data?.access_token;
-  } catch (error) {
-    console.log("Error generating token:", error);
-    throw error;
   }
+
+  // Otherwise, use the cached token or retrieve from AsyncStorage
+  if (cachedToken) return cachedToken;
+
+  const storedToken = await AsyncStorage.getItem("auth_token");
+  if (storedToken) {
+    cachedToken = storedToken;
+    return storedToken;
+  }
+
+  return null;
+}
+
+// Helper to clear token on logout
+export async function clearAuthToken() {
+  cachedToken = null;
+  await AsyncStorage.removeItem("auth_token");
 }
 
 export async function authenticateUser(username: string, password: string) {
@@ -38,8 +84,12 @@ export async function authenticateUser(username: string, password: string) {
 
   console.log("Authenticating with username:", username, "and password:", password);
   try {
-    const tokenData = await generateToken();
-    const token = tokenData?.token || tokenData;
+    // Generate a fresh token using the provided credentials
+    const token = await generateToken(username, password);
+
+    if (!token) {
+      throw new Error("Failed to generate authentication token");
+    }
 
     const response = await fetch(url, {
       method: "POST",
@@ -56,6 +106,9 @@ export async function authenticateUser(username: string, password: string) {
     console.log("Authentication response:", response);
 
     if (!response.ok) {
+      if (response.status === 401) {
+        throw new Error("Invalid username or password");
+      }
       throw new Error(`Authentication failed: ${response.status}`);
     }
 
@@ -80,8 +133,7 @@ export async function setAttendance(
   console.log("break", in_out_activity);
 
   try {
-    const tokenData = await generateToken();
-    const token = tokenData?.token || tokenData;
+    const token = await generateToken();
     console.log("My Data:-" + JSON.stringify({
       emp_id,
       latitude,
@@ -133,12 +185,12 @@ export async function getEmpAttendanceDetailsByEmpID(
   const url = `${apiUrlUser}/getEmpAttendanceDetailsByEmpID`;
 
   try {
-    const tokenData = await generateToken();
+    const token = await generateToken();
 
     const response = await fetch(url, {
       method: "POST",
       headers: {
-        Authorization: `Bearer ${tokenData}`,
+        Authorization: `Bearer ${token}`,
         "Content-Type": "application/json",
         accept: "*/*",
       },
@@ -167,12 +219,12 @@ export async function getEmpAttendanceDetailsByEmpID(
 export async function getUserDetailsByUserID(userID: string) {
   const url = `${apiUrlUser}/getUserDetailsByUserID`;
   try {
-    const tokenData = await generateToken();
+    const token = await generateToken();
 
     const response = await fetch(url, {
       method: "POST",
       headers: {
-        Authorization: `Bearer ${tokenData}`,
+        Authorization: `Bearer ${token}`,
         "Content-Type": "application/json",
         accept: "*/*",
       },
@@ -205,8 +257,7 @@ export async function getEmployeeDashboardDetails(
   const url = `${apiUrlUser}/getEmployeeDashboardDetails`;
 
   try {
-    const tokenData = await generateToken();
-    const token = tokenData?.token || tokenData;
+    const token = await generateToken();
 
     const response = await fetch(url, {
       method: "POST",
@@ -258,8 +309,7 @@ export async function saveEmpLeaveRequest(
       leave_from_date: fromDate,
       leave_to_date: toDate,
       leave_reason: leave_reason,
-      is_half_day: isHalfDay ? 1 : 0,
-      half_day_session: halfDaySession, // Expecting 1 for First Half, 2 for Second Half, 0 otherwise
+      leave_session_type: isHalfDay ? halfDaySession : 0 // Expecting 1 for First Half, 2 for Second Half, 0 otherwise
     })
 
     console.log("saveEmpLeaveRequest raw:", raw);
@@ -299,12 +349,12 @@ export async function leaveCount(emp_id: string) {
 
   console.log("leaveCount emp_id:", emp_id);
   try {
-    const tokenData = await generateToken();
+    const token = await generateToken();
 
     const response = await fetch(url, {
       method: "POST",
       headers: {
-        Authorization: `Bearer ${tokenData}`,
+        Authorization: `Bearer ${token}`,
         "Content-Type": "application/json",
         accept: "*/*",
       },
@@ -336,10 +386,10 @@ export async function leaveCount(emp_id: string) {
 export async function leaveCountPolicy() {
   const url = `${apiUrlAdmin}/getOrgLeavePolicy?OrgID=1`;
   try {
-    const tokenData = await generateToken();
+    const token = await generateToken();
     const myHeaders = new Headers();
     myHeaders.append("accept", "*/*");
-    myHeaders.append("Authorization", `Bearer ${tokenData}`);
+    myHeaders.append("Authorization", `Bearer ${token}`);
 
     const requestOptions = {
       method: "GET",
@@ -365,12 +415,12 @@ export async function leaveReasonList(emp_id: string) {
   const url = `${apiUrlUser}/getEmployeeLeaveRequestListByEmpID`;
 
   try {
-    const tokenData = await generateToken();
+    const token = await generateToken();
 
     const response = await fetch(url, {
       method: "POST",
       headers: {
-        Authorization: `Bearer ${tokenData}`,
+        Authorization: `Bearer ${token}`,
         "Content-Type": "application/json",
         accept: "*/*",
       },
@@ -396,12 +446,12 @@ export async function getOrgLeaveType() {
   const url = `${apiUrlAdmin}/getOrgLeaveType`;
 
   try {
-    const tokenData = await generateToken();
+    const token = await generateToken();
 
     const response = await fetch(url, {
       method: "POST",
       headers: {
-        Authorization: `Bearer ${tokenData}`,
+        Authorization: `Bearer ${token}`,
         "Content-Type": "application/json",
         accept: "*/*",
       },
@@ -426,12 +476,12 @@ export async function getOrgLeaveType() {
 export async function getCheckInTime(employee_id: string, user_id: string) {
   const url = `${apiUrlUser}/getUserCheckintime`;
   try {
-    const tokenData = await generateToken(); // assumes generateToken() is available
+    const token = await generateToken(); // assumes generateToken() is available
 
     const myHeaders = new Headers();
     myHeaders.append("accept", "*/*");
     myHeaders.append("Content-Type", "application/json");
-    myHeaders.append("Authorization", `Bearer ${tokenData}`);
+    myHeaders.append("Authorization", `Bearer ${token}`);
 
     const raw = JSON.stringify({
       employee_id: employee_id,
@@ -464,12 +514,12 @@ export async function downloadholidaylist() {
   const url = `${apiUrlAdmin}/getOrgHolidayList`; // Assuming this is the endpoint for holiday list
 
   try {
-    const tokenData = await generateToken();
+    const token = await generateToken();
 
     const response = await fetch(url, {
       method: "POST", // Assuming it's a POST request like other admin calls
       headers: {
-        Authorization: `Bearer ${tokenData}`,
+        Authorization: `Bearer ${token}`,
         "Content-Type": "application/json",
         accept: "*/*",
       },
@@ -498,12 +548,12 @@ export async function downloadHolidayList(listyear: number) {
   const url = `${apiUrlAdmin}/getOfficialHolidayList`;
 
   try {
-    const tokenData = await generateToken();
+    const token = await generateToken();
 
     const response = await fetch(url, {
       method: "POST",
       headers: {
-        Authorization: `Bearer ${tokenData}`,
+        Authorization: `Bearer ${token}`,
         "Content-Type": "application/json",
         accept: "*/*",
       },
@@ -537,8 +587,7 @@ export async function savePushToken(emp_id: string, notification_token: string) 
   console.log(`[PushToken] Attempting to save token for employee ${emp_id}:`, notification_token);
 
   try {
-    const tokenData = await generateToken();
-    const token = tokenData?.token || tokenData;
+    const token = await generateToken();
 
     const response = await fetch(url, {
       method: "POST",
@@ -571,39 +620,36 @@ export async function uploadProfileImage(emp_id: string, imageUri: string | null
   console.log(`[API] Processing profile image for ${emp_id}. Status: ${status}, URI: ${imageUri}`);
 
   try {
-    const tokenData = await generateToken();
-    const token = tokenData?.token || tokenData;
+    const token = await generateToken();
+    let base64Image = null;
 
-    const formData = new FormData();
-
-    // Only append image if one is provided (Status 1 or 2)
     if (imageUri && status !== 3) {
-      const filename = imageUri.split('/').pop() || 'profile.jpg';
-      const match = /\.(\w+)$/.exec(filename);
-      const type = match ? `image/${match[1]}` : 'image/jpeg';
-
-      formData.append('emp_img', {
-        uri: imageUri,
-        name: filename,
-        type: type,
-      } as any);
+      try {
+        base64Image = await FileSystem.readAsStringAsync(imageUri, {
+          encoding: 'base64',
+        });
+      } catch (readError) {
+        console.error("Error reading image file:", readError);
+        throw new Error("Could not read image file");
+      }
     }
 
-    // applicationDetails part
-    const applicationDetails = JSON.stringify({
+    const payload = {
       emp_id: emp_id,
-      image_status: status
-    });
+      image_status: status,
+      emp_img: base64Image
+    };
 
-    formData.append('applicationDetails', applicationDetails);
+    console.log("[API] Uploading profile image with payload:", { ...payload, emp_img: base64Image ? "base64..." : null });
 
     const response = await fetch(url, {
       method: "POST",
       headers: {
         Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
         "accept": "*/*",
       },
-      body: formData,
+      body: JSON.stringify(payload),
     });
 
     if (response.status === 401) {
@@ -639,8 +685,7 @@ export async function getImgAsBase64ByFileName(fileName: string) {
   console.log(`[API] Fetching base64 image for: ${fileName}`);
 
   try {
-    const tokenData = await generateToken();
-    const token = tokenData?.token || tokenData;
+    const token = await generateToken();
 
     const response = await fetch(url, {
       method: "GET",
@@ -665,6 +710,35 @@ export async function getImgAsBase64ByFileName(fileName: string) {
     return data;
   } catch (error) {
     console.error("Error fetching base64 image:", error);
+    throw error;
+  }
+}
+
+export async function resetUserPassword(user_name: string, old_password: string, new_password: string) {
+  const url = `${apiUrlUser}/resetUserPassword`;
+  try {
+    const response = await fetch(url, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        accept: "*/*",
+      },
+      body: JSON.stringify({
+        user_name,
+        old_password,
+        new_password,
+      }),
+    });
+
+    if (response.status === 401) {
+      return { status: 4, message: "Unauthorized" };
+    }
+
+    const data = await response.json();
+
+    return data;
+  } catch (error) {
+    console.error("Error resetting password:", error);
     throw error;
   }
 }

@@ -1,9 +1,10 @@
 // tabs/_layout.tsx
 import { useAuth } from "@/context/auth-context";
 import { ThemeProvider, useTheme } from "@/context/theme-context";
+import { BlurView } from "expo-blur";
 import { Redirect, Tabs } from "expo-router";
 import { FileText, Chrome as Home, User } from "lucide-react-native";
-import { ActivityIndicator, Text, View } from "react-native";
+import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Toaster } from "sonner-native";
 import {
@@ -18,9 +19,9 @@ function TabLayoutInner() {
 
   console.log("HI tabs");
 
-  // 1. Show global Auth loading if AuthContext is busy (e.g., during logout or initial auth check)
-  if (isAuthInitializing || isLoggingOut) {
-    console.log("TabLayout: Global Auth is loading");
+  // 1. Only show blocking loader during Logout
+  if (isLoggingOut) {
+    console.log("TabLayout: Global Auth is logging out");
     return (
       <View
         style={{
@@ -36,32 +37,12 @@ function TabLayoutInner() {
   }
 
   // 2. If Auth is done, but there's no user, redirect to login (safety net)
-  if (!user) {
+  if (!user && !isAuthInitializing) {
     return <Redirect href="/(auth)" />;
   }
 
-  // 3. If Auth is done and user exists, but the *initial tab content is not ready*,
-  //    show a loading indicator for the tabs themselves. This covers the "white page" flicker.
-  if (!isTabsContentReady) {
-    console.log(
-      "TabLayout: Waiting for tab content to be ready (isTabsContentReady = false)"
-    );
-    return (
-      <View
-        style={{
-          flex: 1,
-          justifyContent: "center",
-          alignItems: "center",
-          backgroundColor: colors.background,
-        }}
-      >
-        <ActivityIndicator size="large" color={colors.primary} />
-        <Text style={{ color: colors.text, fontSize: 16, fontWeight: "600" }}>
-          Loading your workspace...
-        </Text>
-      </View>
-    );
-  }
+  // Determine if we should show the full-screen loader
+  const isLoading = isAuthInitializing || !isTabsContentReady;
 
   // 4. Everything is ready, render the actual Tabs navigator.
   return (
@@ -108,6 +89,21 @@ function TabLayoutInner() {
           }}
         />
       </Tabs>
+
+      {/* Full-screen blur overlay that covers EVERYTHING including bottom tabs */}
+      {isLoading && (
+        <View style={styles.blurContainer}>
+          <BlurView
+            intensity={80}
+            style={StyleSheet.absoluteFill}
+            tint={colors.card === "#1E293B" ? "dark" : "light"}
+          />
+          <View style={[styles.loaderOverlay, { backgroundColor: colors.card, borderColor: colors.border }]}>
+            <ActivityIndicator size="large" color={colors.primary} />
+            <Text style={[styles.loaderText, { color: colors.text }]}>Refreshing workspace...</Text>
+          </View>
+        </View>
+      )}
       <Toaster />
     </>
   );
@@ -123,3 +119,31 @@ export default function TabLayout() {
     </ThemeProvider>
   );
 }
+
+const styles = StyleSheet.create({
+  blurContainer: {
+    ...StyleSheet.absoluteFillObject,
+    zIndex: 9999,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  loaderOverlay: {
+    padding: 30,
+    borderRadius: 24,
+    alignItems: "center",
+    justifyContent: "center",
+    width: "80%",
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.15,
+    shadowRadius: 20,
+    elevation: 12,
+    borderWidth: 1,
+  },
+  loaderText: {
+    marginTop: 16,
+    fontSize: 18,
+    fontWeight: "700",
+    textAlign: "center",
+  },
+});

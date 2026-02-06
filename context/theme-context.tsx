@@ -21,29 +21,29 @@ const lightTheme: Theme = {
   card: '#FFFFFF',
   text: '#1E293B',
   textSecondary: '#64748B',
-  primary: '#6366F1',
-  primaryLight: '#8B5CF6',
-  secondary: '#EC4899',
-  success: '#10B981',
-  warning: '#F59E0B',
+  primary: '#1E88E5',
+  primaryLight: '#42A5F5',
+  secondary: '#FF9800',
+  success: '#66BB6A',
+  warning: '#FFC107',
   error: '#EF4444',
   border: '#E2E8F0',
-  backgroundGradient: ['#667eea', '#764ba2'], // Added backgroundGradient
+  backgroundGradient: ['#1E88E5', '#42A5F5'], // Company blue gradient
 };
 
 const darkTheme: Theme = {
-  background: '#0F172A',
-  card: '#1E293B',
-  text: '#F1F5F9',
+  background: '#0A0E1A',
+  card: '#151B2E',
+  text: '#F8FAFC',
   textSecondary: '#94A3B8',
-  primary: '#6366F1',
-  primaryLight: '#8B5CF6',
-  secondary: '#EC4899',
-  success: '#10B981',
-  warning: '#F59E0B',
-  error: '#EF4444',
-  border: '#334155',
-  backgroundGradient: ['#1e3a8a', '#1e293b'], // Added backgroundGradient
+  primary: '#42A5F5',
+  primaryLight: '#64B5F6',
+  secondary: '#FFB74D',
+  success: '#81C784',
+  warning: '#FFD54F',
+  error: '#EF5350',
+  border: '#1E293B',
+  backgroundGradient: ['#0D47A1', '#1976D2'], // Deep company blue gradient for dark mode
 };
 
 type ThemeContextType = {

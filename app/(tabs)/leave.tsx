@@ -17,7 +17,10 @@ import {
   CircleCheck as CheckCircle,
   Clock,
   FileText,
+  Hospital,
+  Palmtree,
   Plus,
+  Sparkles,
   Circle as XCircle,
 } from "lucide-react-native";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
@@ -86,6 +89,8 @@ export default function Leave() {
   const [loading, setLoading] = useState(true);
 
   const [submitting, setSubmitting] = useState(false);
+  const [selectedRequest, setSelectedRequest] = useState<LeaveRequest | null>(null);
+  const [showDetailModal, setShowDetailModal] = useState(false);
   const [count, setCount] = useState<any[]>([]);
   const [showFromDatePicker, setShowFromDatePicker] = useState(false);
   const [showToDatePicker, setShowToDatePicker] = useState(false);
@@ -121,6 +126,8 @@ export default function Leave() {
   useEffect(() => {
     if (!user) {
       setShowModal(false);
+      setShowDetailModal(false);
+      setSelectedRequest(null);
       setLeaveTypes([]);
       setLeaveRequests([]);
       setLeaveSummaries([]);
@@ -143,6 +150,8 @@ export default function Leave() {
   useEffect(() => {
     return () => {
       setShowModal(false);
+      setShowDetailModal(false);
+      setSelectedRequest(null);
       setLeaveTypes([]);
       setLeaveRequests([]);
       setLeaveSummaries([]);
@@ -284,8 +293,8 @@ export default function Leave() {
       setAlertInfo({
         visible: true,
         type: "error",
-        title: "Selection Required",
-        message: "Please choose a 'Leave Type'.",
+        title: "Category Required",
+        message: "Please select a 'Leave Type' before proceeding.",
       });
       return;
     }
@@ -294,8 +303,8 @@ export default function Leave() {
       setAlertInfo({
         visible: true,
         type: "error",
-        title: "Date Required",
-        message: isHalfDay ? "Please choose the 'Leave Date'." : "Please choose the 'From Date'.",
+        title: "Date Needed",
+        message: isHalfDay ? "Please select the 'Leave Date'." : "Please select the 'From Date'.",
       });
       return;
     }
@@ -304,8 +313,8 @@ export default function Leave() {
       setAlertInfo({
         visible: true,
         type: "error",
-        title: "Date Required",
-        message: "Please choose the 'To Date'.",
+        title: "Date Needed",
+        message: "Please select the 'To Date' for your leave.",
       });
       return;
     }
@@ -315,8 +324,8 @@ export default function Leave() {
       setAlertInfo({
         visible: true,
         type: "error",
-        title: "Session Required",
-        message: "Please select a session (First Half or Second Half).",
+        title: "Half-day Session Choice Required",
+        message: "Please specify whether the leave is for the first or second half of the day.",
       });
       return;
     }
@@ -326,8 +335,8 @@ export default function Leave() {
       setAlertInfo({
         visible: true,
         type: "error",
-        title: "Reason Required",
-        message: "Please provide a reason for your leave request.",
+        title: "Remark Required",
+        message: "Please provide a brief reason or remark for your leave request.",
       });
       return;
     }
@@ -336,8 +345,8 @@ export default function Leave() {
       setAlertInfo({
         visible: true,
         type: "error",
-        title: "Missing Information",
-        message: "User information not available. Please try logging in again.",
+        title: "Session Expired",
+        message: "User session information is missing. Please log in again to continue.",
       });
       return;
     }
@@ -360,7 +369,7 @@ export default function Leave() {
       // Unified API call for both Full-Day and Half-Day leaves
       const data = await saveEmpLeaveRequest(
         user.employee_id,
-        selectedLeaveType || 4,
+        selectedLeaveType!,
         formattedFromDate,
         formattedToDate,
         reason,
@@ -372,8 +381,8 @@ export default function Leave() {
         setAlertInfo({
           visible: true,
           type: "success",
-          title: "Submitted",
-          message: "Leave request submitted successfully.",
+          title: "Request Submitted",
+          message: "Your leave application has been successfully submitted for review.",
         });
         setShowModal(false);
         resetForm();
@@ -381,9 +390,9 @@ export default function Leave() {
         setAlertInfo({
           visible: true,
           type: "error",
-          title: "Failed",
+          title: "Request Error",
           message:
-            data?.message || "Failed to submit leave request. Please try again.",
+            data?.message || "We encountered an issue submitting your request. Please try again later.",
         });
       }
       await loadLeaveData(true); // Pass true to indicate this is a submission reload
@@ -391,8 +400,8 @@ export default function Leave() {
       setAlertInfo({
         visible: true,
         type: "error",
-        title: "Failed",
-        message: "Failed to submit leave request. Please try again.",
+        title: "Request Error",
+        message: "We encountered an issue submitting your request. Please check your connection and try again.",
       });
     } finally {
       setSubmitting(false);
@@ -436,6 +445,22 @@ export default function Leave() {
       default:
         return colors.textSecondary;
     }
+  };
+
+  const getLeaveTypeIcon = (name: string, color: string, size = 32) => {
+    const lowerName = name.toLowerCase();
+    if (lowerName.includes("casual")) return <Palmtree size={size} color={color} />;
+    if (lowerName.includes("sick")) return <Hospital size={size} color={color} />;
+    if (lowerName.includes("privilege")) return <Sparkles size={size} color={color} />;
+    return <FileText size={size} color={color} />;
+  };
+
+  const getLeaveTypeColor = (name: string) => {
+    const lowerName = name.toLowerCase();
+    if (lowerName.includes("casual")) return "#3B82F6"; // Blue
+    if (lowerName.includes("sick")) return "#EF4444";   // Red
+    if (lowerName.includes("privilege")) return "#8B5CF6"; // Purple
+    return colors.primary;
   };
 
   const filteredLeaveRequests = useMemo(() => {
@@ -532,6 +557,7 @@ export default function Leave() {
 
         <ScrollView
           style={styles.scrollView}
+          contentContainerStyle={{ paddingBottom: 40 }}
           showsVerticalScrollIndicator={false}
         >
           <View style={styles.header}>
@@ -580,7 +606,7 @@ export default function Leave() {
                     /
                   </Text> */}
                   <Text style={[styles.totalDays, { color: colors.error }]}>
-                    {leaveType.total_days}
+                    {leaveType.remaining_days}
                   </Text>
                 </View>
                 <Text
@@ -589,7 +615,7 @@ export default function Leave() {
                     { color: colors.textSecondary },
                   ]}
                 >
-                  {leaveType.remaining_days} days remaining
+                  Total {leaveType.total_days} days
                 </Text>
               </View>
             ))}
@@ -706,8 +732,13 @@ export default function Leave() {
           ) : (
             <>
               {filteredLeaveRequests.slice(0, visibleRequestsCount).map((request, index) => (
-                <View
+                <TouchableOpacity
                   key={request.leave_request_id?.toString() || `${request.employee_id}-${index}`}
+                  activeOpacity={0.7}
+                  onPress={() => {
+                    setSelectedRequest(request);
+                    setShowDetailModal(true);
+                  }}
                   style={[
                     styles.requestCard,
                     {
@@ -783,7 +814,7 @@ export default function Leave() {
                         </Text>}
                       </View>
                       {/* Add remarks statics text here */}
-                      {request?.reject_reason && (
+                      {request?.reject_reason && request.reject_reason.trim() !== '' && (
                         <View
                           style={{
                             flexDirection: "row",
@@ -802,7 +833,7 @@ export default function Leave() {
                               },
                             ]}
                           >
-                            Remarks: {request?.reject_reason}
+                            Remarks: {request.reject_reason}
                           </Text>
                         </View>
                       )}
@@ -850,7 +881,7 @@ export default function Leave() {
                       Applied: {formatDateDDMMYYYY(request.applied_on)}
                     </Text>
                   </View>
-                </View>
+                </TouchableOpacity>
               ))}
               {filteredLeaveRequests.length > visibleRequestsCount && (
                 <TouchableOpacity
@@ -889,145 +920,32 @@ export default function Leave() {
                 style={styles.modalScroll}
                 showsVerticalScrollIndicator={false}
               >
-                <View style={styles.halfDayContainer}>
-                  <Text style={[styles.inputLabel, { color: colors.text, marginTop: 0, marginBottom: 8 }]}>
-                    Half-Day Leave
-                  </Text>
-                  <TouchableOpacity
-                    style={[
-                      styles.halfDayToggle,
-                      {
-                        backgroundColor: isHalfDay ? colors.primary : colors.background,
-                        borderColor: colors.border,
-                      },
-                    ]}
-                    onPress={() => {
-                      const newHalfDayState = !isHalfDay;
-                      setIsHalfDay(newHalfDayState);
-                      if (newHalfDayState) {
-                        // When enabling half-day:
-                        // 1. Reset leave type
-                        setSelectedLeaveType(null);
-                        // 2. Set current date as from date and to date
-                        const today = new Date().toISOString().split("T")[0];
-                        setFromDate(today);
-                        setToDate(today);
-                        // 3. Reset session selection
-                        setHalfDaySession("");
-                      } else {
-                        // When disabling half-day, reset dates and reason
-                        setFromDate("");
-                        setToDate("");
-                        setHalfDaySession("");
-                        setReason("");
-                      }
-                    }}
-                  >
-                    <View
-                      style={[
-                        styles.halfDayToggleCircle,
-                        {
-                          backgroundColor: "#fff",
-                          transform: [{ translateX: isHalfDay ? 24 : 0 }],
-                        },
-                      ]}
-                    />
-                  </TouchableOpacity>
-                </View>
-
-                {/* Session Selector - Only show when half-day is enabled */}
-                {isHalfDay && (
-                  <>
-                    <Text style={[styles.inputLabel, { color: colors.text }]}>
-                      Select Session
-                    </Text>
-                    <View style={styles.sessionSelection}>
-                      <TouchableOpacity
-                        style={[
-                          styles.sessionOption,
-                          {
-                            backgroundColor:
-                              halfDaySession === "first_half"
-                                ? colors.primary
-                                : colors.background,
-                            borderColor: colors.border,
-                          },
-                        ]}
-                        onPress={() => setHalfDaySession("first_half")}
-                      >
-                        <Text
-                          style={[
-                            styles.sessionOptionText,
-                            {
-                              color:
-                                halfDaySession === "first_half"
-                                  ? "#fff"
-                                  : colors.text,
-                            },
-                          ]}
-                        >
-                          First Half
-                        </Text>
-                      </TouchableOpacity>
-                      <TouchableOpacity
-                        style={[
-                          styles.sessionOption,
-                          {
-                            backgroundColor:
-                              halfDaySession === "second_half"
-                                ? colors.primary
-                                : colors.background,
-                            borderColor: colors.border,
-                          },
-                        ]}
-                        onPress={() => setHalfDaySession("second_half")}
-                      >
-                        <Text
-                          style={[
-                            styles.sessionOptionText,
-                            {
-                              color:
-                                halfDaySession === "second_half"
-                                  ? "#fff"
-                                  : colors.text,
-                            },
-                          ]}
-                        >
-                          Second Half
-                        </Text>
-                      </TouchableOpacity>
-                    </View>
-                  </>
-                )}
-
-                {!isHalfDay && (
-                  <>
-                    <Text style={[styles.inputLabel, { color: colors.text }]}>
-                      Leave Type
-                    </Text>
-                    <View style={styles.leaveTypeSelection}>
-                      {count.map((type) => (
+                <Text style={[styles.inputLabel, { color: colors.text, marginTop: 0 }]}>
+                  Leave Type
+                </Text>
+                <View style={styles.leaveTypeCardsContainer}>
+                  {count
+                    .filter((type) => !type.leave_type?.toLowerCase().includes("half day"))
+                    .map((type) => {
+                      const isSelected = selectedLeaveType === type.leave_type_id;
+                      const typeColor = getLeaveTypeColor(type.leave_type);
+                      return (
                         <TouchableOpacity
                           key={type.leave_type_id}
                           style={[
-                            styles.leaveTypeOption,
+                            styles.typeCard,
                             {
-                              backgroundColor:
-                                selectedLeaveType === type.leave_type_id
-                                  ? colors.primary
-                                  : colors.background,
-                              borderColor: colors.border,
+                              backgroundColor: isSelected ? `${typeColor}10` : colors.background,
+                              borderColor: isSelected ? typeColor : colors.border,
                             },
                           ]}
                           onPress={() => {
                             setSelectedLeaveType(type.leave_type_id);
-                            // Always reset dates and half-day state when leave type changes
                             setFromDate("");
                             setToDate("");
                             setIsHalfDay(false);
                             setHalfDaySession("");
 
-                            // Show notice for Privilege Leave
                             if (type.leave_type?.toLowerCase().includes("privilege")) {
                               setAlertInfo({
                                 visible: true,
@@ -1038,27 +956,102 @@ export default function Leave() {
                             }
                           }}
                         >
+                          <View style={styles.typeIconContainer}>
+                            {getLeaveTypeIcon(type.leave_type, typeColor)}
+                          </View>
                           <Text
                             style={[
-                              styles.leaveTypeOptionText,
-                              {
-                                color:
-                                  selectedLeaveType === type.leave_type_id
-                                    ? "#fff"
-                                    : colors.text,
-                              },
+                              styles.typeCardText,
+                              { color: isSelected ? typeColor : colors.textSecondary },
                             ]}
                           >
                             {type.leave_type}
                           </Text>
                         </TouchableOpacity>
-                      ))}
-                    </View>
-                  </>
-                )}
+                      );
+                    })}
+                </View>
+
+                {(() => {
+                  const selectedType = count.find(t => t.leave_type_id === selectedLeaveType);
+                  const isCasual = selectedType?.leave_type?.toLowerCase().includes("casual");
+
+                  if (!isCasual) return null;
+
+                  return (
+                    <>
+                      <Text style={[styles.inputLabel, { color: colors.text }]}>
+                        Leave Duration
+                      </Text>
+                      <View style={styles.segmentedContainer}>
+                        <TouchableOpacity
+                          style={[
+                            styles.segmentedButton,
+                            !isHalfDay && { backgroundColor: colors.primary, borderColor: colors.primary },
+                            { borderTopLeftRadius: 10, borderBottomLeftRadius: 10 }
+                          ]}
+                          onPress={() => {
+                            setIsHalfDay(false);
+                            setHalfDaySession("");
+                            setFromDate("");
+                            setToDate("");
+                          }}
+                        >
+                          <Text style={[styles.segmentedText, !isHalfDay && { color: "#fff" }]}>Full Day</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          style={[
+                            styles.segmentedButton,
+                            isHalfDay && { backgroundColor: colors.primary, borderColor: colors.primary },
+                            { borderTopRightRadius: 10, borderBottomRightRadius: 10 }
+                          ]}
+                          onPress={() => {
+                            setIsHalfDay(true);
+                            const today = new Date().toISOString().split("T")[0];
+                            setFromDate(today);
+                            setToDate(today);
+                          }}
+                        >
+                          <Text style={[styles.segmentedText, isHalfDay && { color: "#fff" }]}>Half Day</Text>
+                        </TouchableOpacity>
+                      </View >
+
+                      {isHalfDay && (
+                        <>
+                          <Text style={[styles.inputLabel, { color: colors.text }]}>
+                            Select Half
+                          </Text>
+                          <View style={styles.segmentedContainer}>
+                            <TouchableOpacity
+                              style={[
+                                styles.segmentedButton,
+                                halfDaySession === "first_half" && { backgroundColor: colors.primary, borderColor: colors.primary },
+                                { borderTopLeftRadius: 10, borderBottomLeftRadius: 10 }
+                              ]}
+                              onPress={() => setHalfDaySession("first_half")}
+                            >
+                              <Text style={[styles.segmentedText, halfDaySession === "first_half" && { color: "#fff" }]}>First Half</Text>
+                            </TouchableOpacity>
+                            <TouchableOpacity
+                              style={[
+                                styles.segmentedButton,
+                                halfDaySession === "second_half" && { backgroundColor: colors.primary, borderColor: colors.primary },
+                                { borderTopRightRadius: 10, borderBottomRightRadius: 10 }
+                              ]}
+                              onPress={() => setHalfDaySession("second_half")}
+                            >
+                              <Text style={[styles.segmentedText, halfDaySession === "second_half" && { color: "#fff" }]}>Second Half</Text>
+                            </TouchableOpacity>
+                          </View>
+                        </>
+                      )
+                      }
+                    </>
+                  );
+                })()}
 
                 <Text style={[styles.inputLabel, { color: colors.text }]}>
-                  {isHalfDay ? "Leave Date" : "From Date"}
+                  {isHalfDay ? "Select Date" : "Select Dates"}
                 </Text>
                 <TouchableOpacity
                   style={[
@@ -1069,6 +1062,8 @@ export default function Leave() {
                       flexDirection: "row",
                       alignItems: "center",
                       justifyContent: "space-between",
+                      borderWidth: 1,
+                      borderColor: colors.border,
                       opacity: isHalfDay || selectedLeaveType ? 1 : 0.5,
                     },
                   ]}
@@ -1080,7 +1075,7 @@ export default function Leave() {
                       setAlertInfo({
                         visible: true,
                         type: "error",
-                        title: "Selection Required",
+                        title: "Category Required",
                         message: "Please choose a 'Leave Type' first.",
                       });
                     }
@@ -1092,19 +1087,19 @@ export default function Leave() {
                       fontSize: 16,
                     }}
                   >
-                    {fromDate ? formatDateDDMMYYYY(fromDate) : "DD-MM-YYYY"}
+                    {fromDate ? formatDateDDMMYYYY(fromDate) : "mm/dd/yyyy"}
                   </Text>
                   <Clock
                     size={18}
-                    color={colors.primary}
-                    style={{ marginLeft: 8 }}
+                    color={colors.textSecondary}
                   />
                 </TouchableOpacity>
+
                 {showFromDatePicker && (
                   <Modal
                     transparent
-                    animationType="none" // Set to "none" for instant dismissal
-                    animated={false} // Explicitly disable React Native animation
+                    animationType="none"
+                    animated={false}
                     visible={showFromDatePicker}
                     onRequestClose={() => closeDatePicker(setShowFromDatePicker)}
                   >
@@ -1132,10 +1127,8 @@ export default function Leave() {
                                 setFromDate(selectedDateString);
 
                                 if (isHalfDay) {
-                                  // In half-day mode, always keep From and To dates the same
                                   setToDate(selectedDateString);
                                 } else if (toDate && toDate < selectedDateString) {
-                                  // In regular mode, reset toDate if it's before fromDate
                                   setToDate("");
                                 }
                               }
@@ -1143,7 +1136,6 @@ export default function Leave() {
                             }}
                             minimumDate={(() => {
                               const minDate = new Date();
-                              // Check if currently selected leave type is "Privilege Leave"
                               const isPL = count.find(t => t.leave_type_id === selectedLeaveType)?.leave_type?.toLowerCase().includes("privilege");
                               if (isPL) {
                                 minDate.setDate(minDate.getDate() + 30);
@@ -1161,9 +1153,6 @@ export default function Leave() {
 
                 {!isHalfDay && (
                   <>
-                    <Text style={[styles.inputLabel, { color: colors.text }]}>
-                      To Date
-                    </Text>
                     <TouchableOpacity
                       style={[
                         styles.input,
@@ -1174,6 +1163,9 @@ export default function Leave() {
                           alignItems: "center",
                           justifyContent: "space-between",
                           opacity: !fromDate ? 0.5 : 1,
+                          borderWidth: 1,
+                          borderColor: colors.border,
+                          marginTop: 8,
                         },
                       ]}
                       activeOpacity={fromDate ? 0.8 : 1}
@@ -1189,7 +1181,7 @@ export default function Leave() {
                           setAlertInfo({
                             visible: true,
                             type: "error",
-                            title: "Selection Required",
+                            title: "Date Needed",
                             message: "Please choose a 'From Date' first.",
                           });
                         } else {
@@ -1203,12 +1195,11 @@ export default function Leave() {
                           fontSize: 16,
                         }}
                       >
-                        {toDate ? formatDateDDMMYYYY(toDate) : "DD-MM-YYYY"}
+                        {toDate ? formatDateDDMMYYYY(toDate) : "mm/dd/yyyy"}
                       </Text>
                       <Clock
                         size={18}
-                        color={colors.primary}
-                        style={{ marginLeft: 8 }}
+                        color={colors.textSecondary}
                       />
                     </TouchableOpacity>
                   </>
@@ -1216,8 +1207,8 @@ export default function Leave() {
                 {showToDatePicker && (
                   <Modal
                     transparent
-                    animationType="none" // Set to "none" for instant dismissal
-                    animated={false} // Explicitly disable React Native animation
+                    animationType="none"
+                    animated={false}
                     visible={showToDatePicker}
                     onRequestClose={() => closeDatePicker(setShowToDatePicker)}
                   >
@@ -1263,12 +1254,17 @@ export default function Leave() {
                 )}
 
                 <Text style={[styles.inputLabel, { color: colors.text }]}>
-                  Reason
+                  Remarks *
                 </Text>
                 <TextInput
                   style={[
                     styles.textArea,
-                    { backgroundColor: colors.background, color: colors.text },
+                    {
+                      backgroundColor: colors.background,
+                      color: colors.text,
+                      borderWidth: 1,
+                      borderColor: colors.border,
+                    },
                   ]}
                   placeholder="Enter reason for leave..."
                   placeholderTextColor={colors.textSecondary}
@@ -1281,33 +1277,124 @@ export default function Leave() {
                 <TouchableOpacity
                   style={[
                     styles.submitButton,
-                    { backgroundColor: colors.primary },
-                    submitting && { opacity: 0.7 },
+                    { backgroundColor: submitting ? colors.textSecondary : colors.primary },
                   ]}
                   onPress={handleSubmitLeave}
                   disabled={submitting}
                 >
                   {submitting ? (
-                    <>
-                      <ActivityIndicator color="#fff" size="small" />
-                      <Text style={styles.submitButtonText}>
-                        Submitting leave request...
-                      </Text>
-                    </>
+                    <ActivityIndicator color="#fff" size="small" />
                   ) : (
-                    <>
-                      <FileText size={20} color="#fff" />
-                      <Text style={styles.submitButtonText}>
-                        Submit Request
-                      </Text>
-                    </>
+                    <Text style={[styles.submitButtonText, { color: "#fff" }]}>
+                      Submit Leave Application
+                    </Text>
                   )}
                 </TouchableOpacity>
               </ScrollView>
             </View>
           </View>
         </Modal>
-      </SafeAreaView>
+
+        {/* Detail Modal */}
+        <Modal
+          visible={showDetailModal}
+          animationType="fade"
+          transparent
+          onRequestClose={() => {
+            setShowDetailModal(false);
+            setSelectedRequest(null);
+          }}
+        >
+          <View style={styles.modalOverlay}>
+            <View
+              style={[styles.modalContent, { backgroundColor: colors.card, maxHeight: '70%', paddingBottom: 20 }]}
+            >
+              <View style={styles.modalHeader}>
+                <Text style={[styles.modalTitle, { color: colors.text }]}>
+                  Leave Details
+                </Text>
+                <TouchableOpacity
+                  onPress={() => {
+                    setShowDetailModal(false);
+                    setSelectedRequest(null);
+                  }}
+                >
+                  <Text style={[styles.cancelButton, { color: colors.primary }]}>
+                    Close
+                  </Text>
+                </TouchableOpacity>
+              </View>
+
+              {selectedRequest && (
+                <ScrollView
+                  style={styles.modalScroll}
+                  showsVerticalScrollIndicator={false}
+                >
+                  <View style={styles.detailRow}>
+                    <Text style={[styles.detailLabel, { color: colors.textSecondary }]}>Type</Text>
+                    <Text style={[styles.detailValue, { color: colors.text, fontWeight: 'bold' }]}>{selectedRequest.leave_type_name}</Text>
+                  </View>
+
+                  <View style={styles.detailRow}>
+                    <Text style={[styles.detailLabel, { color: colors.textSecondary }]}>Status</Text>
+                    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                      {getStatusIcon(selectedRequest.leave_status)}
+                      <Text style={[styles.detailValue, { color: getStatusColor(selectedRequest.leave_status), marginLeft: 6, fontWeight: 'bold', textTransform: 'capitalize' }]}>
+                        {selectedRequest.leave_status}
+                      </Text>
+                    </View>
+                  </View>
+
+                  <View style={styles.detailRow}>
+                    <Text style={[styles.detailLabel, { color: colors.textSecondary }]}>From Date</Text>
+                    <Text style={[styles.detailValue, { color: colors.text }]}>{formatDateDDMMYYYY(selectedRequest.leave_start_date)}</Text>
+                  </View>
+
+                  <View style={styles.detailRow}>
+                    <Text style={[styles.detailLabel, { color: colors.textSecondary }]}>To Date</Text>
+                    <Text style={[styles.detailValue, { color: colors.text }]}>{formatDateDDMMYYYY(selectedRequest.leave_end_date)}</Text>
+                  </View>
+
+                  <View style={styles.detailRow}>
+                    <Text style={[styles.detailLabel, { color: colors.textSecondary }]}>Applied On</Text>
+                    <Text style={[styles.detailValue, { color: colors.text }]}>{formatDateDDMMYYYY(selectedRequest.applied_on)}</Text>
+                  </View>
+
+                  {selectedRequest.is_half_day && (
+                    <View style={styles.detailRow}>
+                      <Text style={[styles.detailLabel, { color: colors.textSecondary }]}>Session</Text>
+                      <Text style={[styles.detailValue, { color: colors.text, textTransform: 'capitalize' }]}>
+                        {selectedRequest.half_day_session?.replace('_', ' ')}
+                      </Text>
+                    </View>
+                  )}
+
+                  <View style={[styles.detailContainer, { marginTop: 10 }]}>
+                    <Text style={[styles.detailLabel, { color: colors.textSecondary, marginBottom: 8, marginTop: 14 }]}>Reason</Text>
+                    <View style={[styles.textBlock, { backgroundColor: colors.background }]}>
+                      <Text style={[styles.detailValue, { color: colors.text, lineHeight: 22 }]}>
+                        {selectedRequest.reason_of_leave}
+                      </Text>
+                    </View>
+                  </View>
+
+                  {selectedRequest.reject_reason && selectedRequest.reject_reason.trim() !== '' && (
+                    <View style={[styles.detailContainer, { marginTop: 14 }]}>
+                      <Text style={[styles.detailLabel, { color: colors.error, marginBottom: 8 }]}>Rejection Remarks</Text>
+                      <View style={[styles.rejectBlock, { backgroundColor: '#FEF2F2', borderColor: '#FEE2E2' }]}>
+                        <Text style={[styles.detailValue, { color: '#B91C1C', lineHeight: 22 }]}>
+                          {selectedRequest.reject_reason}
+                        </Text>
+                      </View>
+                    </View>
+                  )}
+                </ScrollView>
+              )}
+            </View>
+          </View>
+        </Modal>
+
+      </SafeAreaView >
     </>
   );
 }
@@ -1315,7 +1402,6 @@ export default function Leave() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    // marginBottom: 10,
   },
   loadingContainer: {
     flex: 1,
@@ -1323,13 +1409,13 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   loadingText: {
-    marginTop: 16,
-    fontSize: 18,
+    marginTop: 12,
+    fontSize: 16,
+    fontWeight: "600",
   },
   scrollView: {
     flex: 1,
     padding: 16,
-
   },
   header: {
     flexDirection: "row",
@@ -1338,54 +1424,55 @@ const styles = StyleSheet.create({
     marginBottom: 24,
   },
   title: {
-    fontSize: 28,
-    fontWeight: "bold",
+    fontSize: 24,
+    fontWeight: "700",
+    letterSpacing: 0.3,
   },
   addButton: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
+    width: 48,
+    height: 48,
+    borderRadius: 24,
     justifyContent: "center",
     alignItems: "center",
     shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.15,
     shadowRadius: 8,
-    elevation: 3,
+    elevation: 4,
   },
   sectionTitle: {
     fontSize: 18,
-    fontWeight: "bold",
+    fontWeight: "700",
     marginBottom: 16,
     marginTop: 8,
+    letterSpacing: 0.2,
   },
   leaveTypeGrid: {
-    // This style defines the "one box" for all leave balances
-    borderRadius: 16,
-    padding: 16, // Padding for the content inside the box
+    borderRadius: 20,
+    padding: 20,
     marginBottom: 24,
     shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.08,
     shadowRadius: 8,
     elevation: 3,
-    flexDirection: "column", // Ensure items stack vertically
+    flexDirection: "column",
   },
   leaveTypeCard: {
-    // This style is for each individual leave type item within the main box
-    width: "100%", // Take full width within the parent container
-    alignItems: "center", // Center content horizontally within each item
-    paddingVertical: 10, // Vertical padding for each item
+    width: "100%",
+    alignItems: "center",
+    paddingVertical: 12,
   },
   leaveTypeSeparator: {
-    borderBottomWidth: StyleSheet.hairlineWidth, // Thin separator line
-    borderBottomColor: '#ddd', // Light grey separator
+    borderBottomWidth: 1,
+    borderBottomColor: 'rgba(0,0,0,0.06)',
   },
   leaveTypeName: {
-    fontSize: 16, // Adjusted for better readability in a column
-    fontWeight: "600",
+    fontSize: 16,
+    fontWeight: "700",
     textAlign: "center",
     marginBottom: 8,
+    letterSpacing: 0.2,
   },
   leaveBalance: {
     flexDirection: "row",
@@ -1394,45 +1481,56 @@ const styles = StyleSheet.create({
   },
   usedDays: {
     fontSize: 24,
-    fontWeight: "bold",
+    fontWeight: "700",
   },
   separator: {
     fontSize: 20,
     marginHorizontal: 4,
+    fontWeight: "600",
   },
   totalDays: {
-    fontSize: 24,
-    fontWeight: "bold",
+    fontSize: 28,
+    fontWeight: "700",
   },
   remainingText: {
-    fontSize: 17,
+    fontSize: 14,
     textAlign: "center",
-    marginTop: 4, // Add a little space below balance
+    marginTop: 4,
+    fontWeight: "500",
+    letterSpacing: 0.1,
   },
   emptyState: {
-    borderRadius: 16,
-    padding: 32,
+    borderRadius: 20,
+    padding: 40,
     alignItems: "center",
-    marginBottom: 25,
+    marginBottom: 24,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.08,
+    shadowRadius: 8,
+    elevation: 3,
   },
   emptyText: {
     fontSize: 18,
-    fontWeight: "600",
+    fontWeight: "700",
     marginTop: 16,
     marginBottom: 8,
     textAlign: "center",
+    letterSpacing: 0.2,
   },
   emptySubtext: {
     fontSize: 14,
     textAlign: "center",
+    fontWeight: "500",
+    letterSpacing: 0.1,
   },
   requestCard: {
-    borderRadius: 16,
+    borderRadius: 20,
     padding: 20,
-    marginBottom: 30,
+    marginBottom: 8,
     shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.08,
     shadowRadius: 8,
     elevation: 3,
   },
@@ -1440,15 +1538,17 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "flex-start",
-    marginBottom: 8,
+    marginBottom: 10,
   },
   requestType: {
     fontSize: 16,
-    fontWeight: "600",
+    fontWeight: "700",
     marginBottom: 4,
+    letterSpacing: 0.2,
   },
   requestDates: {
     fontSize: 14,
+    fontWeight: "500",
   },
   statusContainer: {
     flexDirection: "row",
@@ -1456,17 +1556,20 @@ const styles = StyleSheet.create({
   },
   statusText: {
     fontSize: 14,
-    fontWeight: "600",
+    fontWeight: "700",
     marginLeft: 6,
     textTransform: "capitalize",
+    letterSpacing: 0.2,
   },
   requestReason: {
     fontSize: 14,
     marginBottom: 8,
     lineHeight: 20,
+    fontWeight: "500",
   },
   appliedDate: {
     fontSize: 12,
+    fontWeight: "600",
   },
   modalOverlay: {
     flex: 1,
@@ -1488,65 +1591,59 @@ const styles = StyleSheet.create({
   },
   modalTitle: {
     fontSize: 20,
-    fontWeight: "bold",
+    fontWeight: "700",
+    letterSpacing: 0.2,
   },
   cancelButton: {
     fontSize: 16,
-    fontWeight: "600",
+    fontWeight: "700",
+    letterSpacing: 0.2,
   },
   modalScroll: {
     paddingHorizontal: 20,
   },
   inputLabel: {
-    fontSize: 16,
-    fontWeight: "600",
-    marginBottom: 8,
+    fontSize: 15,
+    fontWeight: "700",
+    marginBottom: 10,
     marginTop: 16,
-  },
-  leaveTypeSelection: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 8,
-  },
-  leaveTypeOption: {
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderRadius: 12,
-    borderWidth: 1,
-  },
-  leaveTypeOptionText: {
-    fontSize: 14,
-    fontWeight: "600",
+    letterSpacing: 0.2,
   },
   input: {
     borderRadius: 12,
     paddingHorizontal: 16,
     paddingVertical: 14,
-    fontSize: 16,
+    fontSize: 15,
     marginBottom: 8,
+    fontWeight: "500",
   },
   textArea: {
     borderRadius: 12,
     paddingHorizontal: 16,
     paddingVertical: 14,
-    fontSize: 16,
+    fontSize: 15,
     height: 100,
     textAlignVertical: "top",
+    fontWeight: "500",
   },
   submitButton: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    borderRadius: 12,
+    borderRadius: 16,
     paddingVertical: 16,
     marginTop: 24,
     marginBottom: 40,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.15,
+    shadowRadius: 8,
+    elevation: 4,
   },
   submitButtonText: {
-    color: "#fff",
     fontSize: 16,
-    fontWeight: "bold",
-    marginLeft: 8,
+    fontWeight: "700",
+    letterSpacing: 0.3,
   },
   datePickerInput: {},
   datePickerModalOverlay: {
@@ -1556,91 +1653,63 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(0,0,0,0.5)",
   },
   datePickerModalContent: {
-    backgroundColor: "transparent", // Set to white for the DateTimePicker background
-    borderRadius: 10,
+    backgroundColor: "white",
+    borderRadius: 16,
     padding: 20,
     minWidth: 300,
     minHeight: 300,
     justifyContent: 'center',
     alignItems: 'center',
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.2,
+    shadowRadius: 12,
+    elevation: 6,
   },
   filterContainer: {
     flexDirection: "row",
     justifyContent: "space-around",
-    marginBottom: 16,
+    marginBottom: 20,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#ccc',
+    borderColor: 'rgba(0,0,0,0.08)',
     overflow: 'hidden',
+    backgroundColor: 'rgba(0,0,0,0.02)',
   },
   filterButton: {
     flex: 1,
     paddingVertical: 12,
     alignItems: "center",
     borderRightWidth: 1,
-    borderColor: '#ccc',
+    borderColor: 'rgba(0,0,0,0.08)',
   },
   filterButtonText: {
     fontSize: 14,
-    fontWeight: "600",
+    fontWeight: "700",
+    letterSpacing: 0.2,
   },
   showMoreButton: {
     borderRadius: 12,
     paddingVertical: 14,
     alignItems: "center",
     marginTop: 16,
-    marginBottom: 24,
+    marginBottom: 20,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.15,
+    shadowRadius: 8,
+    elevation: 4,
   },
   showMoreButtonText: {
     color: "#fff",
     fontSize: 16,
-    fontWeight: "bold",
-  },
-  halfDayContainer: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: 20,
-    marginTop: 10,
-    paddingRight: 10,
-  },
-  halfDayToggle: {
-    width: 50,
-    height: 26,
-    borderRadius: 13,
-    padding: 2,
-    borderWidth: 1,
-  },
-  halfDayToggleCircle: {
-    width: 20,
-    height: 20,
-    borderRadius: 10,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.2,
-    shadowRadius: 1.41,
-    elevation: 2,
-  },
-  sessionSelection: {
-    flexDirection: "row",
-    gap: 12,
-    marginBottom: 20,
-  },
-  sessionOption: {
-    flex: 1,
-    paddingVertical: 12,
-    borderRadius: 10,
-    borderWidth: 1,
-    alignItems: "center",
-  },
-  sessionOptionText: {
-    fontSize: 14,
-    fontWeight: "600",
+    fontWeight: "700",
+    letterSpacing: 0.3,
   },
   halfDayBadge: {
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 3,
+    borderRadius: 8,
     alignSelf: "flex-start",
     marginBottom: 4,
   },
@@ -1648,5 +1717,87 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: "700",
     textTransform: "uppercase",
+    letterSpacing: 0.6,
+  },
+  leaveTypeCardsContainer: {
+    paddingVertical: 10,
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 12,
+  },
+  typeCard: {
+    width: "30%",
+    aspectRatio: 1.1,
+    borderRadius: 16,
+    borderWidth: 2,
+    justifyContent: "center",
+    alignItems: "center",
+    padding: 8,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.08,
+    shadowRadius: 6,
+    elevation: 2,
+  },
+  typeIconContainer: {
+    marginBottom: 8,
+  },
+  typeCardText: {
+    fontSize: 12,
+    fontWeight: "700",
+    textAlign: "center",
+    letterSpacing: 0.2,
+  },
+  segmentedContainer: {
+    flexDirection: "row",
+    backgroundColor: "#F3F4F6",
+    borderRadius: 12,
+    padding: 4,
+    marginBottom: 10,
+  },
+  segmentedButton: {
+    flex: 1,
+    paddingVertical: 12,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: 8,
+  },
+  segmentedText: {
+    fontSize: 14,
+    fontWeight: "700",
+    color: "#6B7280",
+    letterSpacing: 0.2,
+  },
+  detailRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: 14,
+    borderBottomWidth: 1,
+    borderBottomColor: 'rgba(0,0,0,0.06)',
+  },
+  detailLabel: {
+    fontSize: 14,
+    fontWeight: '700',
+    letterSpacing: 0.2,
+  },
+  detailValue: {
+    fontSize: 14,
+    fontWeight: '600',
+    letterSpacing: 0.1,
+  },
+  detailContainer: {
+    width: '100%',
+  },
+  textBlock: {
+    padding: 14,
+    borderRadius: 12,
+    width: '100%',
+  },
+  rejectBlock: {
+    padding: 14,
+    borderRadius: 12,
+    borderWidth: 1,
+    width: '100%',
   },
 });

@@ -28,9 +28,9 @@ const HomeHeader: React.FC<HomeHeaderProps> = ({
 }) => {
     return (
         <>
-            <StatusBar barStyle="light-content" backgroundColor="#667eea" />
+            <StatusBar barStyle="light-content" backgroundColor={colors.backgroundGradient[0]} />
             <LinearGradient
-                colors={["#667eea", "#764ba2"]}
+                colors={colors.backgroundGradient}
                 style={styles.headerGradient}
             >
                 <SafeAreaView edges={["top"]}>

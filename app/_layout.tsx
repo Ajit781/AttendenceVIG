@@ -13,7 +13,7 @@ import { Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import { useEffect, useRef, useState } from "react";
-import { Platform } from "react-native";
+import { Platform, View } from "react-native";
 import { TabsLoadingProvider } from "../context/TabsLoadingContext";
 
 // 🟦 ADD NOTIFICATIONS
@@ -65,15 +65,16 @@ export default function RootLayout() {
   const notifTapped = useRef<Notifications.Subscription | null>(null);
 
   useEffect(() => {
-    const handleInitialSplash = async () => {
-      if (fontsLoaded) {
-        await SplashScreen.hideAsync();
-        setTimeout(() => {
-          setShowCustomSplash(false);
-        }, 3000);
-      }
-    };
-    handleInitialSplash();
+    if (fontsLoaded) {
+      // Hide native splash immediately
+      SplashScreen.hideAsync();
+
+      // Keep custom splash for 3 seconds
+      const timer = setTimeout(() => {
+        setShowCustomSplash(false);
+      }, 3000);
+      return () => clearTimeout(timer);
+    }
   }, [fontsLoaded]);
 
   // 🟦 Register notifications
@@ -81,12 +82,12 @@ export default function RootLayout() {
     registerPushToken();
 
     notifReceived.current = Notifications.addNotificationReceivedListener((n) => {
-      console.log("📩 Notification Received:", n);
+      // console.log("📩 Notification Received:", n);
     });
 
     notifTapped.current = Notifications.addNotificationResponseReceivedListener(
       (response) => {
-        console.log("👆 Notification Tapped:", response);
+        // console.log("👆 Notification Tapped:", response);
       }
     );
 
@@ -96,24 +97,29 @@ export default function RootLayout() {
     };
   }, []);
 
-  if (!fontsLoaded) return null;
-
-  if (showCustomSplash) {
-    return <SplashScreenComponent />;
-  }
-
   return (
-    <ThemeProvider>
-      <TabsLoadingProvider>
-        <AuthProvider>
-          <Stack screenOptions={{ headerShown: false }}>
-            <Stack.Screen name="(auth)/index" />
-            <Stack.Screen name="(tabs)" />
-            <Stack.Screen name="+not-found" />
-          </Stack>
-          <StatusBar style="auto" />
-        </AuthProvider>
-      </TabsLoadingProvider>
-    </ThemeProvider>
+    <View style={{ flex: 1, backgroundColor: '#F8FAFC' }}>
+      {!fontsLoaded ? null : (
+        showCustomSplash ? (
+          <SplashScreenComponent />
+        ) : (
+          <ThemeProvider>
+            <TabsLoadingProvider>
+              <AuthProvider>
+                <Stack screenOptions={{
+                  headerShown: false,
+                  contentStyle: { backgroundColor: '#F8FAFC' }
+                }}>
+                  <Stack.Screen name="(auth)/index" />
+                  <Stack.Screen name="(tabs)" />
+                  <Stack.Screen name="+not-found" />
+                </Stack>
+                <StatusBar style="auto" />
+              </AuthProvider>
+            </TabsLoadingProvider>
+          </ThemeProvider>
+        )
+      )}
+    </View>
   );
 }

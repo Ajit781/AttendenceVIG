@@ -85,7 +85,7 @@ export const HolidayModal: React.FC<HolidayModalProps> = ({ visible, onClose }) 
                 .header {
                     text-align: center;
                     margin-bottom: 15px;
-                    border-bottom: 2px solid #667eea;
+                    border-bottom: 2px solid #1E88E5;
                     padding-bottom: 10px;
                 }
                 .logo {
@@ -118,7 +118,7 @@ export const HolidayModal: React.FC<HolidayModalProps> = ({ visible, onClose }) 
                     box-shadow: 0 1px 3px rgba(0,0,0,0.1);
                 }
                 th {
-                    background-color: #667eea;
+                    background-color: #1E88E5;
                     color: white;
                     text-align: left;
                     padding: 10px;
@@ -307,7 +307,7 @@ export const HolidayModal: React.FC<HolidayModalProps> = ({ visible, onClose }) 
                 <SafeAreaView style={styles.modalContainer}>
                     {/* Header with Gradient */}
                     <LinearGradient
-                        colors={["#667eea", "#764ba2"]}
+                        colors={["#1E88E5", "#42A5F5"]}
                         style={styles.headerGradient}
                     >
                         <View style={styles.header}>
@@ -333,7 +333,7 @@ export const HolidayModal: React.FC<HolidayModalProps> = ({ visible, onClose }) 
                         {/* Info Card */}
                         <View style={styles.infoCard}>
                             <View style={styles.iconContainer}>
-                                <Calendar size={48} color="#667eea" />
+                                <Calendar size={48} color="#1E88E5" />
                             </View>
                             <Text style={styles.infoTitle}>Annual Holiday Calendar</Text>
                             <Text style={styles.infoDescription}>
@@ -357,7 +357,7 @@ export const HolidayModal: React.FC<HolidayModalProps> = ({ visible, onClose }) 
                             accessibilityLabel="Download holiday list as PDF"
                         >
                             <LinearGradient
-                                colors={["#667eea", "#764ba2"]}
+                                colors={["#1E88E5", "#42A5F5"]}
                                 style={[styles.downloadButtonGradient, { opacity: isDownloading ? 0.7 : 1 }]}
                                 start={{ x: 0, y: 0 }}
                                 end={{ x: 1, y: 0 }}
@@ -445,7 +445,7 @@ const styles = StyleSheet.create({
         width: 80,
         height: 80,
         borderRadius: 40,
-        backgroundColor: "#ede9fe",
+        backgroundColor: "rgba(30, 136, 229, 0.1)",
         justifyContent: "center",
         alignItems: "center",
         marginBottom: 16,
@@ -547,7 +547,7 @@ const styles = StyleSheet.create({
     downloadButton: {
         borderRadius: 12,
         overflow: "hidden",
-        shadowColor: "#667eea",
+        shadowColor: "#1E88E5",
         shadowOffset: { width: 0, height: 4 },
         shadowOpacity: 0.3,
         shadowRadius: 8,

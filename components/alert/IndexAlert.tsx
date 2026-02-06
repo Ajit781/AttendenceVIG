@@ -1,123 +1,190 @@
-// src/components/CustomAlert.tsx
-import React, { useState, useEffect, useRef } from "react";
+// src/components/alert/IndexAlert.tsx
+import { AlertTriangle, CheckCircle, Info, X, XCircle } from "lucide-react-native";
+import React, { useEffect, useRef, useState } from "react";
 import {
-  Modal,
-  View,
-  Text,
-  TouchableOpacity,
-  StyleSheet,
   Animated,
   Dimensions,
+  Modal,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
 } from "react-native";
+import { useTheme } from "../../context/theme-context";
 
 const { width } = Dimensions.get("window");
 
-// Define the types for the alert (success, error, warning, info)
-type AlertType = "success" | "error" | "warning" | "info";
-
-interface CustomAlertProps {
-  type: AlertType;
-  title?: string; // Optional title, will default if not provided
+export interface AlertConfig {
+  type?: "success" | "error" | "warning" | "info";
+  title?: string;
   message: string;
   onConfirm?: () => void;
-  visible: boolean;
-  onClose: () => void; // Added for external control
+  onCancel?: () => void;
+  onClose?: () => void;
+  duration?: number;
 }
 
-export default function CustomAlert({
-  type = "info", // Default to info if not specified
-  title,
-  message,
-  onConfirm,
-  visible,
-  onClose, // Use this prop to control visibility
-}: CustomAlertProps) {
-  const scaleAnim = useRef(new Animated.Value(0.8)).current;
+interface CustomAlertProps {
+  // Pattern 1: Direct props (often uncontrolled/conditional)
+  type?: "success" | "error" | "warning" | "info";
+  title?: string;
+  message?: string;
+  onConfirm?: () => void;
+  onCancel?: () => void;
 
-  // Define colors, emojis, and default titles based on type
-  const alertConfig = (alertType: AlertType) => {
+  // Pattern 2: Controlled / Hook pattern (explicit visible/onClose)
+  visible?: boolean;
+  onClose?: () => void;
+  config?: AlertConfig | null;
+}
+
+export default function CustomAlert(props: CustomAlertProps) {
+  const { colors, isDark } = useTheme();
+
+  // Resolve values (config prop takes precedence if provided)
+  const config = props.config;
+  const type = config?.type || props.type || "info";
+  const title = config?.title || props.title;
+  const message = config?.message || props.message || "";
+  const onConfirm = config?.onConfirm || props.onConfirm;
+  const onCancel = config?.onCancel || props.onCancel;
+  const onClose = config?.onClose || props.onClose;
+
+  // Visibility logic
+  // If props.visible is defined, we are in controlled mode.
+  // Otherwise, we manage an internal state that defaults to true (uncontrolled/conditional mount mode).
+  const isControlled = props.visible !== undefined;
+  const [internalVisible, setInternalVisible] = useState(true);
+  const isVisible = isControlled ? !!props.visible : internalVisible;
+
+  const scaleAnim = useRef(new Animated.Value(0.85)).current;
+  const fadeAnim = useRef(new Animated.Value(0)).current;
+
+  const getAlertConfig = (alertType: string) => {
     switch (alertType) {
       case "success":
-        return {
-          bg: "#22C55E", // Green
-          badge: "#4ADE80",
-          emoji: "🎉",
-          defaultTitle: "Success!",
-        };
+        return { color: colors.success, Icon: CheckCircle, defaultTitle: "Success" };
       case "error":
-        return {
-          bg: "#F87171", // Red
-          badge: "#FCA5A5",
-          emoji: "❌",
-          defaultTitle: "Error!",
-        };
+        return { color: colors.error, Icon: XCircle, defaultTitle: "Error" };
       case "warning":
-        return {
-          bg: "#F59E0B", // Orange
-          badge: "#FCD34D",
-          emoji: "⚠️",
-          defaultTitle: "Warning!",
-        };
+        return { color: colors.warning, Icon: AlertTriangle, defaultTitle: "Warning" };
       case "info":
       default:
-        return {
-          bg: "#3B82F6", // Blue
-          badge: "#60A5FA",
-          emoji: "💡",
-          defaultTitle: "Information",
-        };
+        return { color: colors.primary, Icon: Info, defaultTitle: "Information" };
     }
   };
 
-  const config = alertConfig(type);
+  const alertStyle = getAlertConfig(type);
 
   useEffect(() => {
-    if (visible) {
-      scaleAnim.setValue(0.8); // Reset scale for re-opening
-      Animated.spring(scaleAnim, {
-        toValue: 1,
-        friction: 6,
-        tension: 100,
-        useNativeDriver: true,
-      }).start();
+    if (isVisible) {
+      Animated.parallel([
+        Animated.spring(scaleAnim, {
+          toValue: 1,
+          friction: 8,
+          tension: 40,
+          useNativeDriver: true,
+        }),
+        Animated.timing(fadeAnim, {
+          toValue: 1,
+          duration: 200,
+          useNativeDriver: true,
+        }),
+      ]).start();
+    } else {
+      scaleAnim.setValue(0.85);
+      fadeAnim.setValue(0);
     }
-  }, [visible, scaleAnim]);
+  }, [isVisible]);
+
+  const handleConfirm = () => {
+    if (!isControlled) setInternalVisible(false);
+    if (onClose) onClose();
+    if (onConfirm) onConfirm();
+  };
+
+  const handleCancel = () => {
+    if (!isControlled) setInternalVisible(false);
+    if (onCancel) onCancel();
+    if (onClose) onClose();
+  };
+
+  if (!isVisible) return null;
 
   return (
     <Modal
       transparent
-      visible={visible}
-      animationType="fade"
-      onRequestClose={onClose} // Allows Android back button to call onClose
+      visible={isVisible}
+      animationType="none"
+      onRequestClose={handleConfirm}
     >
       <View style={styles.overlay}>
         <Animated.View
           style={[
             styles.container,
-            { backgroundColor: config.bg, transform: [{ scale: scaleAnim }] },
+            {
+              backgroundColor: colors.card,
+              transform: [{ scale: scaleAnim }],
+              opacity: fadeAnim,
+            },
           ]}
         >
-          {/* Badge Icon */}
-          <View style={[styles.badge, { backgroundColor: config.badge }]}>
-            <Text style={styles.badgeEmoji}>{config.emoji}</Text>
+          <View style={[styles.headerBar, { backgroundColor: alertStyle.color }]} />
+
+          <View style={styles.content}>
+            <View style={[styles.iconContainer, { backgroundColor: `${alertStyle.color}15` }]}>
+              <alertStyle.Icon size={32} color={alertStyle.color} strokeWidth={2.5} />
+            </View>
+
+            <TouchableOpacity
+              style={styles.closeIconButton}
+              onPress={handleConfirm}
+              activeOpacity={0.7}
+            >
+              <X size={20} color={colors.textSecondary} />
+            </TouchableOpacity>
+
+            <Text style={[styles.title, { color: colors.text }]}>
+              {title || alertStyle.defaultTitle}
+            </Text>
+
+            <Text style={[styles.message, { color: colors.textSecondary }]}>
+              {message}
+            </Text>
+
+            <View style={styles.buttonRow}>
+              {onCancel && (
+                <TouchableOpacity
+                  style={[
+                    styles.button,
+                    styles.cancelButton,
+                    { backgroundColor: isDark ? "rgba(255,255,255,0.05)" : "rgba(0,0,0,0.05)" }
+                  ]}
+                  onPress={handleCancel}
+                  activeOpacity={0.7}
+                >
+                  <Text style={[styles.buttonText, { color: colors.text }]}>Cancel</Text>
+                </TouchableOpacity>
+              )}
+
+              <TouchableOpacity
+                style={[
+                  styles.button,
+                  {
+                    backgroundColor: alertStyle.color,
+                    flex: onCancel ? 1 : 0,
+                    width: onCancel ? undefined : "100%"
+                  }
+                ]}
+                onPress={handleConfirm}
+                activeOpacity={0.8}
+              >
+                <Text style={styles.buttonText}>
+                  {onCancel ? "Confirm" : "OK"}
+                </Text>
+              </TouchableOpacity>
+            </View>
           </View>
-
-          {/* Title */}
-          <Text style={styles.title}>{title || config.defaultTitle}</Text>
-
-          {/* Message */}
-          <Text style={styles.message}>{message}</Text>
-
-          {/* Button */}
-          <TouchableOpacity
-            style={styles.button}
-            onPress={() => {
-              onClose(); // Call the onClose prop to hide the modal
-              onConfirm && onConfirm();
-            }}
-          >
-            <Text style={styles.buttonText}>OK</Text>
-          </TouchableOpacity>
         </Animated.View>
       </View>
     </Modal>
@@ -127,53 +194,89 @@ export default function CustomAlert({
 const styles = StyleSheet.create({
   overlay: {
     flex: 1,
-    backgroundColor: "rgba(0,0,0,0.5)",
-    justifyContent: "center", // vertical center
-    alignItems: "center",     // horizontal center
-  },
-  container: {
-    width: width * 0.8,        // 80% of screen width
-    borderRadius: 20,
-    padding: 20,
-    alignItems: "center",
-    shadowColor: "#000",
-    shadowOpacity: 0.25,
-    shadowRadius: 10,
-    elevation: 8,
-  },
-  badge: {
-    width: 60,
-    height: 60,
-    borderRadius: 30,
+    backgroundColor: "rgba(10, 14, 26, 0.7)",
     justifyContent: "center",
     alignItems: "center",
-    marginBottom: 12,
   },
-  badgeEmoji: {
-    fontSize: 30,
+  container: {
+    width: width * 0.85,
+    borderRadius: 24,
+    overflow: "hidden",
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.3,
+    shadowRadius: 20,
+    elevation: 20,
+  },
+  headerBar: {
+    height: 6,
+    width: "100%",
+  },
+  content: {
+    padding: 24,
+    paddingTop: 32,
+    alignItems: "center",
+  },
+  iconContainer: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    justifyContent: "center",
+    alignItems: "center",
+    marginBottom: 20,
+  },
+  closeIconButton: {
+    position: "absolute",
+    top: 16,
+    right: 16,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    justifyContent: "center",
+    alignItems: "center",
+    backgroundColor: "rgba(0,0,0,0.03)",
   },
   title: {
-    fontSize: 20,
-    fontWeight: "700",
-    color: "white",
-    marginBottom: 8,
+    fontSize: 22,
+    fontWeight: "800",
+    marginBottom: 12,
+    textAlign: "center",
+    letterSpacing: 0.2,
   },
   message: {
-    fontSize: 15,
-    color: "white",
+    fontSize: 16,
     textAlign: "center",
-    marginBottom: 20,
-    lineHeight: 20,
+    marginBottom: 28,
+    lineHeight: 22,
+    fontWeight: "500",
+    paddingHorizontal: 10,
+  },
+  buttonRow: {
+    flexDirection: "row",
+    width: "100%",
+    gap: 12,
   },
   button: {
-    backgroundColor: "white",
-    paddingVertical: 10,
-    paddingHorizontal: 35,
-    borderRadius: 12,
+    paddingVertical: 14,
+    borderRadius: 16,
+    alignItems: "center",
+    justifyContent: "center",
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.1,
+    shadowRadius: 8,
+    elevation: 4,
+    minWidth: 100,
+  },
+  cancelButton: {
+    flex: 1,
+    elevation: 0,
+    shadowOpacity: 0,
   },
   buttonText: {
-    color: "#111827",
-    fontWeight: "600",
-    fontSize: 15,
+    color: "white",
+    fontWeight: "800",
+    fontSize: 16,
+    letterSpacing: 0.5,
   },
 });

@@ -37,12 +37,10 @@ import { LinearGradient } from "expo-linear-gradient";
 import * as Location from "expo-location";
 import React, { useEffect, useRef, useState } from "react";
 import {
-  ActivityIndicator,
   Dimensions,
   Platform,
   ScrollView,
   StyleSheet,
-  Text,
   View
 } from "react-native";
 
@@ -483,24 +481,31 @@ export default function Home() {
 
     } catch (apiError) {
       console.error("[initializeAttendanceState] Error:", apiError);
-      showErrorAlert("Connection Error", "Could not connect to server.");
+      showErrorAlert("Network Issue", "Could not connect to the server. Please check your internet connection.");
       setIsCheckedIn(false);
       stopAllTimers();
     } finally {
       setIsSplashLoading(false);
+      // Wait for 3 seconds to ensure the loading box is visible (premium feel)
+      await new Promise(resolve => setTimeout(resolve, 3000));
       setTabsContentReady(true);
     }
   };
 
   useEffect(() => {
-    if (user?.employee_id) {
-      initializeAttendanceState(user.employee_id, user?.user_id);
-    } else {
-      stopAllTimers();
-      resetAllAttendanceState();
-      setIsSplashLoading(false);
-      setTabsContentReady(true);
-    }
+    const init = async () => {
+      setTabsContentReady(false);
+      if (user?.employee_id) {
+        await initializeAttendanceState(user.employee_id, user?.user_id);
+      } else {
+        stopAllTimers();
+        resetAllAttendanceState();
+        setIsSplashLoading(false);
+        await new Promise(resolve => setTimeout(resolve, 3000));
+        setTabsContentReady(true);
+      }
+    };
+    init();
     return () => stopAllTimers();
   }, [user?.employee_id]);
 
@@ -508,7 +513,7 @@ export default function Home() {
     (async () => {
       const { status } = await Location.requestForegroundPermissionsAsync();
       if (status !== 'granted') {
-        showErrorAlert("Permission Denied", "Location permission is required.");
+        showErrorAlert("Location Access Required", "Please enable location services to use attendance features.");
       }
     })();
   }, []);
@@ -581,8 +586,8 @@ export default function Home() {
 
       if (!permissionStatus.granted) {
         showErrorAlert(
-          "Permission Denied",
-          "Location permission is required for attendance tracking."
+          "Location Access Required",
+          "This action requires location access. Please enable it in your device settings."
         );
         return;
       }
@@ -590,8 +595,8 @@ export default function Home() {
       const isMocked = await isMockLocation(location);
       if (isMocked) {
         showErrorAlert(
-          "Invalid Location",
-          "Please disable mock location or GPS spoofing apps."
+          "GPS Verification Failed",
+          "Unable to verify your location. Please ensure you are not using mock location apps."
         );
         return;
       }
@@ -599,8 +604,8 @@ export default function Home() {
       await successCallback(location);
     } catch (error) {
       showErrorAlert(
-        "Something Went Wrong",
-        "Failed to process your request. Please try again."
+        "Application Error",
+        "An unexpected error occurred. Please try again or contact support."
       );
       console.error(error);
     } finally {
@@ -620,7 +625,7 @@ export default function Home() {
 
   const handleCheckInPress = () => {
     if (isCheckedIn) {
-      showWarningAlert("Already Checked In", "You must check out before checking in again.");
+      showWarningAlert("Session Active", "You are already checked in. Please check out before starting a new session.");
       return;
     }
     handleClear();
@@ -631,11 +636,11 @@ export default function Home() {
 
   const handleCheckOutPress = () => {
     if (!isCheckedIn) {
-      showWarningAlert("Check-In Required", "Please check in before checking out.");
+      showWarningAlert("Session Required", "You must be checked in before you can perform a check-out.");
       return;
     }
     if (onBreak) {
-      showWarningAlert("Break Active", "Please end your break before checking out.");
+      showWarningAlert("Active Break", "Please end your current break session before checking out.");
       return;
     }
     setRemarks("");
@@ -714,7 +719,7 @@ export default function Home() {
 
   const confirmAttendanceAction = async () => {
     if (!currentActionTypeForRemarks || !user?.employee_id) {
-      showErrorAlert("Not Found", "Invalid action or user not available.");
+      showErrorAlert("Service Unavailable", "Unable to process the request due to missing user details. Please try logging in again.");
       return;
     }
     const actionType = currentActionTypeForRemarks as "1" | "2";
@@ -818,7 +823,7 @@ export default function Home() {
       }
 
       if (remarksRequired && (!remarks || remarks.trim().length === 0)) {
-        showWarningAlert("Remarks Required", remarksMessage);
+        showWarningAlert("Remark Required", remarksMessage);
         return;
       }
 
@@ -892,8 +897,8 @@ export default function Home() {
 
 
   const handleStartBreak = async () => {
-    if (!isCheckedIn) { showWarningAlert("Check-In Required", "You must be checked in."); return; }
-    if (onBreak) { showWarningAlert("Break Active", "Already on break."); return; }
+    if (!isCheckedIn) { showWarningAlert("Session Required", "You must be checked in to start a break."); return; }
+    if (onBreak) { showWarningAlert("Active Break", "You are already on a break."); return; }
 
     await handleAttendanceAction("3", setIsBreakLoading, async (locationData) => {
       const now = new Date();
@@ -912,7 +917,7 @@ export default function Home() {
   };
 
   const handleStopBreak = async () => {
-    if (!onBreak) { showWarningAlert("No Active Break", "Not currently on break."); return; }
+    if (!onBreak) { showWarningAlert("No Active Break", "You do not have an active break session."); return; }
     await handleAttendanceAction("4", setIsBreakLoading, async (locationData) => {
       const now = new Date();
       const updatedBreaks = breaks.map((b: { start: Date; end?: Date }) => !b.end ? { ...b, end: now } : b);
@@ -931,15 +936,6 @@ export default function Home() {
       showSuccessAlert("Break Ended", "Welcome back!");
     });
   };
-
-  if (!isTabsContentReady || isSplashLoading) {
-    return (
-      <View style={[styles.loadingContainer, { backgroundColor: colors.background }]}>
-        <ActivityIndicator size="large" color={colors.primary} />
-        <Text style={{ color: colors.text, marginTop: 10, fontWeight: "600" }}>Loading your workspace...</Text>
-      </View>
-    );
-  }
 
   return (
     <>
@@ -1077,16 +1073,30 @@ const styles = StyleSheet.create({
   scrollContent: {
     paddingBottom: 20,
   },
-  loadingContainer: {
-    flex: 1,
+  blurContainer: {
+    ...StyleSheet.absoluteFillObject,
+    zIndex: 9999,
     justifyContent: "center",
     alignItems: "center",
-    position: "absolute",
-    top: 0,
-    left: 0,
-    bottom: 0,
-    right: 0,
-    zIndex: 9999,
+  },
+  loaderOverlay: {
+    padding: 30,
+    borderRadius: 24,
+    alignItems: "center",
+    justifyContent: "center",
+    width: "80%",
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.15,
+    shadowRadius: 20,
+    elevation: 12,
+    borderWidth: 1,
+  },
+  loaderText: {
+    marginTop: 16,
+    fontSize: 18,
+    fontWeight: "700",
+    textAlign: "center",
   },
   mainCard: {
     marginHorizontal: 20,
@@ -1108,3 +1118,4 @@ const styles = StyleSheet.create({
     marginBottom: 20,
   }
 });
+

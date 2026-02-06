@@ -9,7 +9,7 @@ const PUSH_TOKEN_KEY = 'last_synced_push_token_';
 export async function registerPushToken(emp_id?: string) {
   try {
     if (!Device.isDevice) {
-      console.log("Push notifications require a physical device");
+      // console.log("Push notifications require a physical device");
       return null;
     }
 
