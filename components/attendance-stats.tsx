@@ -5,7 +5,7 @@ import { useAuth } from '@/context/auth-context';
 import { getEmployeeDashboardDetails } from '@/api';
 import { TrendingUp, Clock, Calendar, Award } from 'lucide-react-native';
 
-export default function AttendanceStats() {
+export default function AttendanceStats({ refreshing }: { refreshing?: boolean }) {
   const { colors } = useTheme();
   const { user } = useAuth();
   const [stats, setStats] = useState<any>(null);
@@ -25,8 +25,11 @@ export default function AttendanceStats() {
         }
       }
     };
-    fetchStats();
-  }, [user]);
+
+    if (user && (refreshing || !stats)) {
+      fetchStats();
+    }
+  }, [user, refreshing]);
 
 
 

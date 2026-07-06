@@ -1,6 +1,7 @@
 import { useAuth } from "@/context/auth-context";
 import { router, useFocusEffect } from "expo-router";
 import { Eye, EyeOff, Lock, LogIn, User as UserIcon } from "lucide-react-native";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -30,6 +31,8 @@ export default function LoginScreen() {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const { login, user, isAuthInitializing, isLoggingOut } = useAuth();
+  
+  const [isCheckingConsent, setIsCheckingConsent] = useState(true);
 
   const fadeAnim = useRef(new Animated.Value(0)).current;
   const slideAnim = useRef(new Animated.Value(30)).current;
@@ -47,6 +50,22 @@ export default function LoginScreen() {
         useNativeDriver: true,
       }),
     ]).start();
+    
+    // Check for user consent
+    const checkConsent = async () => {
+      try {
+        const isAccepted = await AsyncStorage.getItem("is_consent_accepted");
+        if (isAccepted !== "true") {
+          router.replace("/(auth)/consent");
+        } else {
+          setIsCheckingConsent(false);
+        }
+      } catch (e) {
+        setIsCheckingConsent(false);
+      }
+    };
+    
+    checkConsent();
   }, []);
 
   // Clear fields when entering the screen
@@ -60,8 +79,8 @@ export default function LoginScreen() {
     }, [])
   );
 
-  // Only show full-screen loader during initial session check, not during active login session
-  if (isAuthInitializing && !email && !password && !user) {
+  // Only show full-screen loader during initial session check, or before consent check finishes, not during active login session
+  if (isCheckingConsent || (isAuthInitializing && !email && !password && !user)) {
     return (
       <View style={styles.loadingWrapper}>
         <ActivityIndicator size="large" color="#6366F1" />

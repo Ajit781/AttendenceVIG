@@ -10,7 +10,13 @@
     "newArchEnabled": true,
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.indranilvyoma.VIGAttendance"
+      "bundleIdentifier": "com.indranilvyoma.VIGAttendance",
+      "infoPlist": {
+        "UIBackgroundModes": [
+          "location",
+          "fetch"
+        ]
+      }
     },
     "android": {
       "adaptiveIcon": {
@@ -20,7 +26,11 @@
       "edgeToEdgeEnabled": true,
       "useNextNotificationsApi": true,
       "permissions": [
-        "NOTIFICATIONS"
+        "NOTIFICATIONS",
+        "ACCESS_COARSE_LOCATION",
+        "ACCESS_FINE_LOCATION",
+        "FOREGROUND_SERVICE",
+        "FOREGROUND_SERVICE_LOCATION"
       ],
       "package": "com.indranilvyoma.VIGAttendance",
       "googleServicesFile": "./google-services.json"
@@ -50,13 +60,25 @@
       "expo-font",
       "expo-web-browser",
       [
+        "expo-location",
+        {
+          "locationAlwaysPermission": "Allow VIGAttendance to use your location even when the app is in the background.",
+          "isAndroidForegroundServiceEnabled": true,
+          "foregroundService": {
+            "notificationTitle": "VIG Attendance Tracking",
+            "notificationBody": "Tracking is active."
+          }
+        }
+      ],
+      [
         "expo-build-properties",
         {
           "android": {
             "usesCleartextTraffic": true
           }
         }
-      ]
+      ],
+      "expo-secure-store"
     ],
     "experiments": {
       "typedRoutes": true

@@ -41,8 +41,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const fetchAndSetFullUserDetails = async (userId: string) => {
     try {
       const response = await getUserDetailsByUserID(userId);
+      // Automatically log out if the token is expired (Unauthorized)
+      if (response?.status === 4 || response?.message === "Unauthorized") {
+        console.warn("Session expired. Manual logout required to refresh session.");
+        // We're NO LONGER automatically logging out.
+        // await handleLogoutInternal();
+        return;
+      }
+
       if (response?.data) {
         const fetchedDetails = response.data;
+        if (user?.employee_id && fetchedDetails.employee_id && user.employee_id !== fetchedDetails.employee_id) {
+          console.warn(`[Auth] Employee ID CHANGED from ${user.employee_id} to ${fetchedDetails.employee_id}`);
+        }
         const updatedUser = {
           ...(user || {}),
           ...fetchedDetails,
@@ -66,6 +77,35 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         const userDataString = await AsyncStorage.getItem('user');
         if (userDataString) {
           const storedUser: User = JSON.parse(userDataString);
+
+          // Verify that auth_token also exists — if only user data was restored
+          // (e.g. via Android auto-backup) but token is missing, force login
+          const authToken = await AsyncStorage.getItem('auth_token');
+          if (!authToken) {
+            console.warn('[Auth] User data found but no auth_token. Clearing stale session.');
+            await AsyncStorage.removeItem('user');
+            setUser(null);
+            setIsAuthInitializing(false);
+            return;
+          }
+
+          // Token exists — verify it's still valid with a server call
+          if (storedUser?.user_id) {
+            try {
+              const verifyResponse = await getUserDetailsByUserID(storedUser.user_id);
+              if (verifyResponse?.status === 4 || verifyResponse?.message === "Unauthorized") {
+                console.warn('[Auth] Token expired/invalid on fresh load. Clearing session.');
+                await AsyncStorage.multiRemove(['user', 'auth_token']);
+                setUser(null);
+                setIsAuthInitializing(false);
+                return;
+              }
+            } catch (verifyError) {
+              console.warn('[Auth] Could not verify token (network issue). Using cached data.');
+              // Network error — allow cached login so offline usage works
+            }
+          }
+
           setUser(storedUser);
 
           // Non-blocking transition to allow Home screen structure to render
@@ -121,6 +161,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         await AsyncStorage.setItem('user', JSON.stringify(authData));
         setUser(authData);
 
+        // Save credentials for background auto-relogin
+        await AsyncStorage.setItem('saved_email', email.trim());
+        await AsyncStorage.setItem('saved_password', password);
+
+        // ✅ LOGGING FOR TESTING: Ye check karega ki save hua ya nahi
+        console.log("---- SECURE LOGIN CHECK ----");
+        console.log("Q: User Details Save Ho Rahi Hain Ya Nahi? A: YES!");
+        console.log("Saved Email in Memory: ", await AsyncStorage.getItem('saved_email'));
+        console.log("Saved Password in Memory: ", await AsyncStorage.getItem('saved_password') ? "***** (Saved)" : "Not Saved");
+        console.log("----------------------------");
+
         await fetchAndSetFullUserDetails(authData.user_id);
 
         // Sync push token after successful login
@@ -151,7 +202,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
-  const logout = async () => {
+  async function handleLogoutInternal() {
     setIsLoggingOut(true);
     setIsAuthInitializing(true);
     setTabsContentReady(false);
@@ -165,17 +216,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
       const allKeys = await AsyncStorage.getAllKeys();
       const sessionKeys = allKeys.filter(key =>
-        key.endsWith('_attendance_sessions') ||
-        key.endsWith('_attendance_sessions_date') ||
-        key.endsWith('_break_status') ||
-        key.endsWith('_break_start_time') ||
-        key.endsWith('_breaks_data')
+        key.startsWith('attendance_sessions_') ||
+        key.startsWith('attendance_sessions_date_') ||
+        key.startsWith('break_status_') ||
+        key.startsWith('break_start_time_') ||
+        key.startsWith('attendance_breaks_')
       );
       if (sessionKeys.length > 0) {
         await AsyncStorage.multiRemove(sessionKeys);
       }
 
       await clearAuthToken();
+
+      // Clear credentials securely on logout
+      await AsyncStorage.removeItem('saved_email');
+      await AsyncStorage.removeItem('saved_password');
 
       setUser(null);
       router.replace('/(auth)');
@@ -192,7 +247,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setIsAuthInitializing(false);
       setTabsContentReady(false);
     }
-  };
+  }
+
+  const logout = handleLogoutInternal;
 
   // Ref to track previous user state to prevent unnecessary redirects on updates
   const prevUserRef = React.useRef<string | undefined>(undefined);

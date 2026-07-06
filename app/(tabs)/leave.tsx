@@ -10,7 +10,8 @@ import { useTheme } from "@/context/theme-context";
 import DateTimePicker, {
   DateTimePickerEvent,
 } from "@react-native-community/datetimepicker";
-import { useFocusEffect, useIsFocused } from '@react-navigation/native'; // Import useFocusEffect
+import { useFocusEffect, useIsFocused, useNavigation } from '@react-navigation/native'; // Import useFocusEffect and useNavigation
+import { useTabsLoading } from "@/context/TabsLoadingContext";
 import { StatusBar } from "expo-status-bar";
 import {
   CircleAlert as AlertCircle,
@@ -33,7 +34,10 @@ import {
   Text,
   TextInput,
   TouchableOpacity,
+  Pressable,
   View,
+  KeyboardAvoidingView,
+  Keyboard,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
@@ -490,6 +494,14 @@ export default function Leave() {
   };
 
 
+  // Use TabsLoadingContext to hide tab bar
+  const { setTabBarHidden } = useTabsLoading();
+  React.useEffect(() => {
+    setTabBarHidden(showModal);
+    
+    return () => setTabBarHidden(false); // Reset on unmount
+  }, [showModal, setTabBarHidden]);
+
   if (authLoading || !user) return null;
 
   if (loading) {
@@ -895,15 +907,21 @@ export default function Leave() {
           )}
         </ScrollView>
 
-        <Modal visible={showModal} animationType="slide" transparent>
-          <View style={styles.modalOverlay}>
-            <View
-              style={[styles.modalContent, { backgroundColor: colors.card }]}
-            >
-              <View style={styles.modalHeader}>
-                <Text style={[styles.modalTitle, { color: colors.text }]}>
-                  Apply for Leave
-                </Text>
+        <Modal visible={showModal} animationType="slide" transparent={false} statusBarTranslucent>
+          <KeyboardAvoidingView
+            behavior={Platform.OS === "ios" ? "padding" : "padding"}
+            style={{ flex: 1 }}
+            keyboardVerticalOffset={Platform.OS === "ios" ? 0 : 50}
+          >
+            <View style={[
+              styles.modalOverlay,
+              { backgroundColor: colors.background } // Make background solid (not transparent)
+            ]}>
+              <View style={[styles.modalContent, { backgroundColor: colors.card }]}>
+                <View style={styles.modalHeader}>
+                  <Text style={[styles.modalTitle, { color: colors.text }]}>
+                    Apply for Leave
+                  </Text>
                 <TouchableOpacity
                   onPress={() => {
                     setShowModal(false);
@@ -930,13 +948,17 @@ export default function Leave() {
                       const isSelected = selectedLeaveType === type.leave_type_id;
                       const typeColor = getLeaveTypeColor(type.leave_type);
                       return (
-                        <TouchableOpacity
+                        <Pressable
                           key={type.leave_type_id}
+                          android_ripple={{ color: 'transparent' }}
                           style={[
                             styles.typeCard,
                             {
                               backgroundColor: isSelected ? `${typeColor}10` : colors.background,
                               borderColor: isSelected ? typeColor : colors.border,
+                              // Niche wali line add karni hai
+                              elevation: isSelected ? 0 : 2,
+                              shadowOpacity: isSelected ? 0 : 0.08,
                             },
                           ]}
                           onPress={() => {
@@ -953,11 +975,28 @@ export default function Leave() {
                                 title: "Privilege Leave Notice",
                                 message: "Please note: Privilege Leave can only be applied for dates at least 30 days from today.",
                               });
+                            } else if (type.leave_type?.toLowerCase().includes("sick")) {
+                              setAlertInfo({
+                                visible: true,
+                                type: "success",
+                                title: "Sick Leave Notice",
+                                message: "Please note: Sick Leave can be applied for dates up to 6 months back.",
+                              });
+                            } else if (type.leave_type?.toLowerCase().includes("casual")) {
+                              setAlertInfo({
+                                visible: true,
+                                type: "success",
+                                title: "Casual Leave Notice",
+                                message: "Please note: Casual Leave can be applied for dates up to 6 months back.",
+                              });
                             }
                           }}
                         >
-                          <View style={styles.typeIconContainer}>
-                            {getLeaveTypeIcon(type.leave_type, typeColor)}
+                          <View style={[
+                            styles.typeIconContainer,
+                            { backgroundColor: isSelected ? typeColor : `${typeColor}22` },
+                          ]}>
+                            {getLeaveTypeIcon(type.leave_type, isSelected ? '#fff' : typeColor, 20)}
                           </View>
                           <Text
                             style={[
@@ -967,7 +1006,7 @@ export default function Leave() {
                           >
                             {type.leave_type}
                           </Text>
-                        </TouchableOpacity>
+                        </Pressable>
                       );
                     })}
                 </View>
@@ -1136,9 +1175,13 @@ export default function Leave() {
                             }}
                             minimumDate={(() => {
                               const minDate = new Date();
-                              const isPL = count.find(t => t.leave_type_id === selectedLeaveType)?.leave_type?.toLowerCase().includes("privilege");
-                              if (isPL) {
+                              const selectedType = count.find(t => t.leave_type_id === selectedLeaveType);
+                              const typeName = selectedType?.leave_type?.toLowerCase() || "";
+                              
+                              if (typeName.includes("privilege")) {
                                 minDate.setDate(minDate.getDate() + 30);
+                              } else if (typeName.includes("sick") || typeName.includes("casual")) {
+                                minDate.setMonth(minDate.getMonth() - 6);
                               }
                               return minDate;
                             })()}
@@ -1293,6 +1336,7 @@ export default function Leave() {
               </ScrollView>
             </View>
           </View>
+          </KeyboardAvoidingView>
         </Modal>
 
         {/* Detail Modal */}
@@ -1394,7 +1438,7 @@ export default function Leave() {
           </View>
         </Modal>
 
-      </SafeAreaView >
+      </SafeAreaView>
     </>
   );
 }
@@ -1579,15 +1623,17 @@ const styles = StyleSheet.create({
   modalContent: {
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
-    paddingTop: 24,
-    maxHeight: "85%",
+    paddingTop: 0, // Set to 0 to lower content
+    paddingBottom: 0,
+    maxHeight: "94%", // Allowing it to take more space if needed
   },
   modalHeader: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
     paddingHorizontal: 20,
-    marginBottom: 20,
+    paddingTop: 10,
+    marginBottom: 5,
   },
   modalTitle: {
     fontSize: 20,
@@ -1633,7 +1679,7 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     paddingVertical: 16,
     marginTop: 24,
-    marginBottom: 40,
+    marginBottom: 20,
     shadowColor: "#000",
     shadowOffset: { width: 0, height: 3 },
     shadowOpacity: 0.15,
@@ -1741,7 +1787,12 @@ const styles = StyleSheet.create({
   },
   typeIconContainer: {
     marginBottom: 8,
-  },
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    justifyContent: 'center',
+    alignItems: 'center',
+   },
   typeCardText: {
     fontSize: 12,
     fontWeight: "700",

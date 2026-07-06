@@ -4,15 +4,23 @@ import React, { createContext, ReactNode, useContext, useState } from 'react';
 type TabsLoadingContextType = {
   isTabsContentReady: boolean;
   setTabsContentReady: (ready: boolean) => void;
+  isTabBarHidden: boolean;
+  setTabBarHidden: (hidden: boolean) => void;
 };
 
 const TabsLoadingContext = createContext<TabsLoadingContextType | undefined>(undefined);
 
 export function TabsLoadingProvider({ children }: { children: ReactNode }) {
   const [isTabsContentReady, setTabsContentReady] = useState(false);
+  const [isTabBarHidden, setTabBarHidden] = useState(false);
 
   return (
-    <TabsLoadingContext.Provider value={{ isTabsContentReady, setTabsContentReady }}>
+    <TabsLoadingContext.Provider value={{ 
+      isTabsContentReady, 
+      setTabsContentReady,
+      isTabBarHidden,
+      setTabBarHidden
+    }}>
       {children}
     </TabsLoadingContext.Provider>
   );

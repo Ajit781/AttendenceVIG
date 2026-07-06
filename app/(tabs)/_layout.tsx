@@ -14,7 +14,7 @@ import {
 function TabLayoutInner() {
   const { colors } = useTheme();
   const { isAuthInitializing, isLoggingOut, user } = useAuth();
-  const { isTabsContentReady, setTabsContentReady } = useTabsLoading(); // Consume the new context
+  const { isTabsContentReady, setTabsContentReady, isTabBarHidden } = useTabsLoading(); // Consume the new context
   const insets = useSafeAreaInsets();
 
   console.log("HI tabs");
@@ -51,6 +51,7 @@ function TabLayoutInner() {
         screenOptions={{
           headerShown: false,
           tabBarStyle: {
+            display: isTabBarHidden ? 'none' : 'flex',
             backgroundColor: colors.card,
             borderTopColor: colors.border,
             paddingBottom: 8,

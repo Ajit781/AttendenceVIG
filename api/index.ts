@@ -17,9 +17,13 @@ const base64Encode = (str: string) => {
   return output;
 };
 
-const apiUrlAuth = "http://115.187.62.16:8005/VYOMAUMSRestAPI/api/auth";
-const apiUrlUser = "http://115.187.62.16:8005/VYOMAUMSRestAPI/api/user";
-const apiUrlAdmin = "http://115.187.62.16:8005/VYOMAUMSRestAPI/api/admin";
+// const apiUrlAuth = "http://115.187.62.16:8005/VYOMAUMSRestAPI/api/auth";
+// const apiUrlUser = "http://115.187.62.16:8005/VYOMAUMSRestAPI/api/user";
+// const apiUrlAdmin = "http://115.187.62.16:8005/VYOMAUMSRestAPI/api/admin";
+
+const apiUrlAuth = "https://vigpl.com/VYOMAUMSRestAPI/api/auth";
+const apiUrlUser = "https://vigpl.com/VYOMAUMSRestAPI/api/user";
+const apiUrlAdmin = "https://vigpl.com/VYOMAUMSRestAPI/api/admin";
 
 // In-memory cache for the token to avoid excessive AsyncStorage reads
 let cachedToken: string | null = null;
@@ -43,7 +47,8 @@ export async function generateToken(username?: string, password?: string) {
       if (!response.ok) {
         if (response.status === 401) {
           throw new Error("Invalid username or password");
-        }
+        }     
+
         throw new Error(`HTTP error! status: ${response.status}`);
       }
 
@@ -77,6 +82,7 @@ export async function generateToken(username?: string, password?: string) {
 export async function clearAuthToken() {
   cachedToken = null;
   await AsyncStorage.removeItem("auth_token");
+  
 }
 
 export async function authenticateUser(username: string, password: string) {
@@ -86,6 +92,7 @@ export async function authenticateUser(username: string, password: string) {
   try {
     // Generate a fresh token using the provided credentials
     const token = await generateToken(username, password);
+  
 
     if (!token) {
       throw new Error("Failed to generate authentication token");
@@ -114,12 +121,48 @@ export async function authenticateUser(username: string, password: string) {
 
     const data = await response.json();
     return data;
-  } catch (error) {
+  }catch (error) {
     console.log("Error during user authentication:", error);
     throw error;
   }
 }
 
+// -----------------------------------------------------------------------------
+// SECURE FETCH WRAPPER FOR AUTO-RELOGIN
+// -----------------------------------------------------------------------------
+export async function secureFetch(url: string, options: RequestInit = {}) {
+  let response = await fetch(url, options);
+
+  
+  if (response.status === 401) {
+    console.log("[secureFetch] 401 Unauthorized detected. Attempting to silent auto-relogin...");
+    const email = await AsyncStorage.getItem('saved_email');
+    const password = await AsyncStorage.getItem('saved_password');
+
+    if (email && password) {
+       console.log("[secureFetch] Credentials found. Re-authenticating...");
+       try {
+         // Auto login to refresh token. Note: generateToken updates 'cachedToken' and AsyncStorage
+         const newToken = await generateToken(email, password);
+         if (newToken) {
+             console.log("[secureFetch] Retrying original request with new token.");
+             const newHeaders = new Headers(options.headers || {});
+             newHeaders.set('Authorization', `Bearer ${newToken}`);
+             response = await fetch(url, { ...options, headers: newHeaders });
+         } else {
+             console.warn("[secureFetch] Silent auto-relogin failed: No new token returned.");
+         }
+       } catch (err) {
+         console.warn("[secureFetch] Silent auto-relogin failed:", err);
+       }
+    } else {
+       console.log("[secureFetch] No credentials in AsyncStorage for auto-relogin.");
+    }
+  }
+  
+  return response;
+}
+// -----------------------------------------------------------------------------
 export async function setAttendance(
   emp_id: string,
   latitude: number,
@@ -143,7 +186,7 @@ export async function setAttendance(
       attendanceType,
     }));
 
-    const response = await fetch(url, {
+    const response = await secureFetch(url, {
       method: "POST",
       headers: {
         Authorization: `Bearer ${token}`,
@@ -170,7 +213,7 @@ export async function setAttendance(
 
     const data = await response.json();
 
-    console.log("break", data);
+    console.log("[API] setAttendance Response DATA:", JSON.stringify(data));
     return data;
   } catch (error) {
     console.log("Error setting attendance:", error);
@@ -183,11 +226,9 @@ export async function getEmpAttendanceDetailsByEmpID(
   viewLimit = 100
 ) {
   const url = `${apiUrlUser}/getEmpAttendanceDetailsByEmpID`;
-
   try {
     const token = await generateToken();
-
-    const response = await fetch(url, {
+    const response = await secureFetch(url, {
       method: "POST",
       headers: {
         Authorization: `Bearer ${token}`,
@@ -221,7 +262,7 @@ export async function getUserDetailsByUserID(userID: string) {
   try {
     const token = await generateToken();
 
-    const response = await fetch(url, {
+    const response = await secureFetch(url, {
       method: "POST",
       headers: {
         Authorization: `Bearer ${token}`,
@@ -259,7 +300,7 @@ export async function getEmployeeDashboardDetails(
   try {
     const token = await generateToken();
 
-    const response = await fetch(url, {
+    const response = await secureFetch(url, {
       method: "POST",
       headers: {
         Authorization: `Bearer ${token}`,
@@ -314,7 +355,7 @@ export async function saveEmpLeaveRequest(
 
     console.log("saveEmpLeaveRequest raw:", raw);
 
-    const response = await fetch(url, {
+    const response = await secureFetch(url, {
       method: "POST",
       headers: {
         Authorization: `Bearer ${tokenData}`,
@@ -351,7 +392,7 @@ export async function leaveCount(emp_id: string) {
   try {
     const token = await generateToken();
 
-    const response = await fetch(url, {
+    const response = await secureFetch(url, {
       method: "POST",
       headers: {
         Authorization: `Bearer ${token}`,
@@ -396,7 +437,7 @@ export async function leaveCountPolicy() {
       headers: myHeaders,
     } as RequestInit;
 
-    const response = await fetch(url, requestOptions);
+    const response = await secureFetch(url, requestOptions);
 
     if (response.status === 401) {
       return { status: 4, message: "Unauthorized" };
@@ -417,7 +458,7 @@ export async function leaveReasonList(emp_id: string) {
   try {
     const token = await generateToken();
 
-    const response = await fetch(url, {
+    const response = await secureFetch(url, {
       method: "POST",
       headers: {
         Authorization: `Bearer ${token}`,
@@ -448,7 +489,7 @@ export async function getOrgLeaveType() {
   try {
     const token = await generateToken();
 
-    const response = await fetch(url, {
+    const response = await secureFetch(url, {
       method: "POST",
       headers: {
         Authorization: `Bearer ${token}`,
@@ -495,7 +536,7 @@ export async function getCheckInTime(employee_id: string, user_id: string) {
       redirect: "follow",
     };
 
-    const response = await fetch(url, requestOptions);
+    const response = await secureFetch(url, requestOptions);
 
     if (response.status === 401) {
       return { status: 4, message: "Unauthorized" };
@@ -516,7 +557,7 @@ export async function downloadholidaylist() {
   try {
     const token = await generateToken();
 
-    const response = await fetch(url, {
+    const response = await secureFetch(url, {
       method: "POST", // Assuming it's a POST request like other admin calls
       headers: {
         Authorization: `Bearer ${token}`,
@@ -550,7 +591,7 @@ export async function downloadHolidayList(listyear: number) {
   try {
     const token = await generateToken();
 
-    const response = await fetch(url, {
+    const response = await secureFetch(url, {
       method: "POST",
       headers: {
         Authorization: `Bearer ${token}`,
@@ -578,24 +619,20 @@ export async function downloadHolidayList(listyear: number) {
   }
 }
 
-
-
 export async function savePushToken(emp_id: string, notification_token: string) {
   // Dummy endpoint - replace with real URL later
   const url = `${apiUrlUser}/saveNotificationTokenByEmpID`;
-
   console.log(`[PushToken] Attempting to save token for employee ${emp_id}:`, notification_token);
-
   try {
     const token = await generateToken();
-
-    const response = await fetch(url, {
+    const response = await secureFetch(url, {
       method: "POST",
       headers: {
         Authorization: `Bearer ${token}`,
         "Content-Type": "application/json",
       },
       body: JSON.stringify({ emp_id, notification_token }),
+    
     });
 
     if (response.status === 401) {
@@ -642,7 +679,7 @@ export async function uploadProfileImage(emp_id: string, imageUri: string | null
 
     console.log("[API] Uploading profile image with payload:", { ...payload, emp_img: base64Image ? "base64..." : null });
 
-    const response = await fetch(url, {
+    const response = await secureFetch(url, {
       method: "POST",
       headers: {
         Authorization: `Bearer ${token}`,
@@ -687,7 +724,7 @@ export async function getImgAsBase64ByFileName(fileName: string) {
   try {
     const token = await generateToken();
 
-    const response = await fetch(url, {
+    const response = await secureFetch(url, {
       method: "GET",
       headers: {
         Authorization: `Bearer ${token}`,
@@ -717,7 +754,7 @@ export async function getImgAsBase64ByFileName(fileName: string) {
 export async function resetUserPassword(user_name: string, old_password: string, new_password: string) {
   const url = `${apiUrlUser}/resetUserPassword`;
   try {
-    const response = await fetch(url, {
+    const response = await secureFetch(url, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",

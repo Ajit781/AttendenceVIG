@@ -780,6 +780,28 @@ export default function Profile() {
             </View>
           </View>
 
+          {/* Test Expire Button
+            <TouchableOpacity
+            style={[styles.logoutButton, { backgroundColor: '#FFA500', marginBottom: 15 }]}
+            onPress={async () => {
+              const oldToken = await AsyncStorage.getItem("auth_token");
+              console.log("---- SESSION EXPIRE TEST TRIGGERED ----");
+              console.log("1. Purana (Valid) Token tha:", oldToken ? oldToken.substring(0, 30) + "..." : "No Token found");
+              
+              await AsyncStorage.setItem("auth_token", "expired_token_123");
+              
+              const newToken = await AsyncStorage.getItem("auth_token");
+              console.log("2. Naya (Invalid) Token set ho gaya (Expire kar diya):", newToken);
+              console.log("3. Ab next API call par server ko yahi invalid token jayega aur 401 aayega.");
+              console.log("-----------------------------------------");
+
+              alert("Session expired locally! Return home and Try Check-in now.");
+            }}
+            activeOpacity={0.8}
+          >
+            <Text style={styles.logoutButtonText}>Test: Expire Session</Text>
+          </TouchableOpacity>   */}
+
           {/* Logout Button */}
           <TouchableOpacity
             style={[styles.logoutButton, { backgroundColor: colors.error }]}

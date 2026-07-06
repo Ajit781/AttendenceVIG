@@ -1,16 +1,19 @@
 
 export const getTodayString = () => {
     const now = new Date();
-    return now.toISOString().split("T")[0];
+    const year = now.getFullYear();
+    const month = String(now.getMonth() + 1).padStart(2, "0");
+    const day = String(now.getDate()).padStart(2, "0");
+    return `${year}-${month}-${day}`;
 };
 
-export const getStorageKeys = (employeeId: string) => {
+export const getStorageKeys = (userId: string) => {
     return {
-        SESSIONS_KEY: `attendance_sessions_${employeeId}`,
-        SESSIONS_DATE_KEY: `attendance_sessions_date_${employeeId}`,
-        BREAK_STATUS_KEY: `break_status_${employeeId}`,
-        BREAK_START_TIME_KEY: `break_start_time_${employeeId}`,
-        BREAKS_KEY: `attendance_breaks_${employeeId}`,
+        SESSIONS_KEY: `attendance_sessions_${userId}`,
+        SESSIONS_DATE_KEY: `attendance_sessions_date_${userId}`,
+        BREAK_STATUS_KEY: `break_status_${userId}`,
+        BREAK_START_TIME_KEY: `break_start_time_${userId}`,
+        BREAKS_KEY: `attendance_breaks_${userId}`,
     };
 };
 
@@ -18,66 +21,63 @@ export const createDateFromTimeString = (timeString: string | null): Date | null
     if (!timeString || timeString.trim() === "") {
         return null;
     }
-    const today = new Date(); // Get current date to combine with the time
-    const [hours, minutes, seconds] = timeString.split(":").map(Number);
+    const today = new Date();
+    const parts = timeString.split(":").map(Number);
+    if (parts.length < 2) return null;
+    const [hours, minutes, seconds] = parts;
 
-    if (isNaN(hours) || isNaN(minutes) || isNaN(seconds)) {
-        console.error(
-            "[createDateFromTimeString] Invalid time string format or value:",
-            timeString
-        );
-        return null;
-    }
-
-    // Create a Date object using today's year, month, day, and the provided time
+    // Create a Date object using local components (matching API behavior)
     const combinedDate = new Date(
         today.getFullYear(),
         today.getMonth(),
         today.getDate(),
         hours,
         minutes,
-        seconds,
-        0 // Milliseconds
+        seconds || 0,
+        0
     );
 
-    if (isNaN(combinedDate.getTime())) {
-        console.error(
-            "[createDateFromTimeString] Constructed date is invalid for time string:",
-            timeString
-        );
-        return null;
-    }
+    console.log(`[createDateFromTimeString] Created Local Date: ${combinedDate.toLocaleString()}`);
     return combinedDate;
 };
 
 export const parseAPIDateString = (dateString: string | null): Date | null => {
     if (!dateString) return null;
     try {
-        // Check if it's a time-only string (HH:mm:ss)
-        if (dateString.match(/^\d{2}:\d{2}:\d{2}$/)) {
-            // If it's a time-only string, delegate to createDateFromTimeString
+        // Handle JS ISO strings correctly (from local storage)
+        if (dateString.includes('T') && dateString.endsWith('Z')) {
+             const date = new Date(dateString);
+             if (!isNaN(date.getTime())) {
+                 return date;
+             }
+        }
+
+        // 1. Time only (HH:mm:ss)
+        if (dateString.match(/^\d{1,2}:\d{2}:\d{2}$/)) {
             return createDateFromTimeString(dateString);
         }
 
-        // Otherwise, assume it's a full date string like 'YYYY-MM-DD HH:mm:ss' or ISO
-        const date = new Date(dateString);
-        if (isNaN(date.getTime())) {
-            console.error("[parseAPIDateString] Invalid date string:", dateString);
-            return null;
+        // 2. YYYY-MM-DD HH:mm:ss (API format, assumed Local)
+        const match = dateString.match(/^(\d{4})-(\d{2})-(\d{2})(?:[ T])(\d{2}):(\d{2}):(\d{2})(?:\.\d+)?Z?$/);
+        if (match) {
+            const [, y, m, d, hh, mm, ss] = match.map(Number);
+            // Treat as Local time
+            const parsedDate = new Date(y, m - 1, d, hh, mm, ss);
+            console.log(`[parseAPIDateString] Parsed Local: ${dateString} -> ${parsedDate.toLocaleString()}`);
+            return parsedDate;
         }
+
+        const date = new Date(dateString);
+        if (isNaN(date.getTime())) return null;
         return date;
     } catch (error) {
-        console.error(
-            "[parseAPIDateString] Error parsing date:",
-            error,
-            "String:",
-            dateString
-        );
+        console.error("[parseAPIDateString] Error:", error);
         return null;
     }
 };
 
 export const formatDateToAPIString = (date: Date): string => {
+    // Return Local string format: YYYY-MM-DD HH:mm:ss
     const year = date.getFullYear();
     const month = String(date.getMonth() + 1).padStart(2, "0");
     const day = String(date.getDate()).padStart(2, "0");
